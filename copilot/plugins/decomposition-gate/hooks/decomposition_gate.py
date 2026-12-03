@@ -9,6 +9,7 @@
 唯讀工具與未知工具一律放行（決策 2A）。搭配 .github/hooks 啟動器使用。
 """
 import sys
+from pathlib import Path
 
 from hook_protocol import deny, load_event, project_root
 
@@ -24,17 +25,17 @@ GATE_BYPASS_BASENAME = ".gate_disabled"
 # 拆解檔須含的標記（對應思考協定第一階段三項產出）
 MARKERS = ("## 已知資訊", "## 缺少的資訊", "【假設】")
 
-# 受管制的檔案寫入工具（依本質封鎖）
-FILE_WRITE_TOOLS = {"create_file", "multi_replace_string_in_file"}
+# 受管制的檔案寫入工具（涵蓋舊 Local harness 與新版 Copilot harness 名稱）
+FILE_WRITE_TOOLS = {"create_file", "multi_replace_string_in_file", "Write", "Edit", "MultiEdit"}
 
 # 終端機工具（整體 gate）
-TERMINAL_TOOL = "run_in_terminal"
+TERMINAL_TOOLS = {"run_in_terminal", "Bash"}
 
 
 def target_paths(tool, data):
     """取出工具的目標檔案路徑（供逃生口保護與拆解檔自我豁免）。取不到回空清單。"""
-    if tool == "create_file":
-        path = data.get("filePath")
+    if tool in {"create_file", "Write", "Edit", "MultiEdit"}:
+        path = data.get("filePath") or data.get("file_path")
         return [path] if isinstance(path, str) else []
     if tool == "multi_replace_string_in_file":
         replacements = data.get("replacements")
@@ -53,7 +54,7 @@ def targets_bypass(tool, data):
         return any(
             GATE_BYPASS_BASENAME in path.replace("\\", "/") for path in target_paths(tool, data)
         )
-    if tool == TERMINAL_TOOL:
+    if tool in TERMINAL_TOOLS:
         command = data.get("command")
         return isinstance(command, str) and GATE_BYPASS_BASENAME in command.replace("\\", "/")
     return False
@@ -85,15 +86,24 @@ def main():
         return
 
     is_file_write = tool in FILE_WRITE_TOOLS
-    is_terminal = tool == TERMINAL_TOOL
+    is_terminal = tool in TERMINAL_TOOLS
     if not (is_file_write or is_terminal):
         return  # 唯讀 / 未知工具放行（決策 2A）
 
-    # 撰寫拆解檔本身豁免（避免雞生蛋）——僅檔案寫入工具、且全部目標都指向拆解檔時
+    # 撰寫拆解檔本身豁免（避免雞生蛋）——僅檔案寫入工具、且全部目標都實際解析到拆解檔本身時
     if is_file_write:
-        paths = [path.replace("\\", "/") for path in target_paths(tool, data)]
-        if paths and all(PLAN in path for path in paths):
-            return
+        plan_path = root / PLAN
+        plan_real = plan_path.resolve()
+        paths = target_paths(tool, data)
+        if paths and not plan_path.is_symlink():
+            resolved = []
+            for raw in paths:
+                candidate = Path(raw)
+                resolved.append(
+                    candidate.resolve() if candidate.is_absolute() else (root / candidate).resolve()
+                )
+            if all(item == plan_real for item in resolved):
+                return
 
     if gate_satisfied(root):
         return  # 關卡通過：不強制 allow，交回 VS Code 正常權限流程裁決

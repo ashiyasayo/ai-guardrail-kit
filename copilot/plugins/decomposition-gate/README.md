@@ -9,6 +9,11 @@
 > VS Code Insiders + Copilot 實機驗證（2026-07-24）；macOS / Linux 為**附帶支援、
 > 尚未於 Copilot 實機驗證**。僅於 Copilot **Agent mode** 生效。
 
+> **目前仍不宜依賴此 hook 作為正式防護**：Windows `launch.ps1` 已補上 UTF-8 BOM
+> 並通過 Windows PowerShell 5.1／CP950 隔離測試；但新版 Copilot harness 的事件與工具
+> 契約尚未相容驗證，且尚未完成 VS Code 端對端與 macOS／Linux 實機驗證。
+> 上述舊環境實機結果不保證現行版本可用。
+
 ---
 
 ## 功能與用途

@@ -51,6 +51,8 @@ def main() -> int:
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--manifest", type=Path)
+    parser.add_argument("--ref")
+    parser.add_argument("--runtime-version")
     args = parser.parse_args()
     manifest = json.loads(args.manifest.read_text(encoding="utf-8")) if args.manifest else None
     if manifest:
@@ -62,14 +64,25 @@ def main() -> int:
                 raise SystemExit("manifest archive_path is not canonical: " + mode)
         if "commit" in manifest.get("release", {}):
             raise SystemExit("manifest v2 must not contain a self-referential release commit")
+    mode_digests: Dict[str, str] = {}
     for mode in MODES:
         path = args.output / ("codex-runtime-" + mode + ".tar.gz")
         digest = archive(args.root, mode, path)
+        mode_digests[mode] = digest
         if manifest:
             item = manifest["modes"][mode]
             item["archive_sha256"] = digest
             item["archive_size"] = path.stat().st_size
     if manifest:
+        release = manifest.setdefault("release", {})
+        if args.ref:
+            release["ref"] = args.ref
+        if args.runtime_version:
+            release["runtime_version"] = args.runtime_version
+        elif args.ref:
+            combined = "\n".join(f"{mode}:{mode_digests[mode]}" for mode in sorted(mode_digests))
+            short_digest = hashlib.sha256(combined.encode("utf-8")).hexdigest()[:8]
+            release["runtime_version"] = f"{args.ref}+{short_digest}"
         args.manifest.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return 0
 

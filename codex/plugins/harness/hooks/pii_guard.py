@@ -7,7 +7,7 @@ import sys
 from typing import Any, Dict, List, Optional, Tuple
 
 from pii_patterns import RULES
-from hook_protocol import deny, normalize_event
+from hook_protocol import deny, validate_event
 
 
 def redact(text: str) -> Tuple[str, List[str]]:
@@ -38,10 +38,8 @@ def prompt_result(event: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 
 def pre_tool_result(event: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    event = normalize_event(event)
-    tool_input = event.get("tool_input")
-    if not isinstance(tool_input, dict):
-        return None
+    event = validate_event(event)
+    tool_input = event["tool_input"]
     updated = dict(tool_input)
     kinds: List[str] = []
     fields = ("command",) if event.get("tool_name") == "apply_patch" else ("patch", "content", "new_string", "new_source")

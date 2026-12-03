@@ -46,13 +46,8 @@ def deny(reason: str) -> NoReturn:
     raise SystemExit(0)
 
 
-def load_event(stdin: IO[str]) -> Dict[str, Any]:
-    """Load and minimally validate one Codex PreToolUse event, failing closed."""
-    try:
-        event = json.load(stdin)
-    except (OSError, UnicodeError, RecursionError, TypeError, ValueError):
-        deny("Invalid Codex hook input")
-
+def validate_event(event: Any) -> Dict[str, Any]:
+    """Minimally validate one Codex PreToolUse event dict, failing closed."""
     if not isinstance(event, dict):
         deny("Invalid Codex hook input")
     if any(field not in event for field in _REQUIRED_FIELDS):
@@ -67,6 +62,16 @@ def load_event(stdin: IO[str]) -> Dict[str, Any]:
     if not isinstance(event.get("tool_input"), dict):
         deny("Invalid Codex hook input")
     return normalize_event(event)
+
+
+def load_event(stdin: IO[str]) -> Dict[str, Any]:
+    """Load and minimally validate one Codex PreToolUse event, failing closed."""
+    try:
+        event = json.load(stdin)
+    except (OSError, UnicodeError, RecursionError, TypeError, ValueError):
+        deny("Invalid Codex hook input")
+
+    return validate_event(event)
 
 
 def normalize_event(event: Dict[str, Any]) -> Dict[str, Any]:

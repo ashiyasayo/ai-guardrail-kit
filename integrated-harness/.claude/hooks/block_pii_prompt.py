@@ -68,7 +68,7 @@ def main() -> None:
     try:
         data = json.load(sys.stdin)
     except (json.JSONDecodeError, ValueError):
-        print("block_pii_prompt: 無法解析 hook 輸入，保守放行。", file=sys.stderr)
+        print("block_pii_prompt: 無法解析 hook 輸入，保守攔截。", file=sys.stderr)
         sys.exit(2)
     output = check(data)
     if output is not None:

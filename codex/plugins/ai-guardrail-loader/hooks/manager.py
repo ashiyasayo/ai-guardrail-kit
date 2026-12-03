@@ -605,7 +605,16 @@ LOADER_WINDOWS_COMMAND_RE = re.compile(
     r"^\$env:AI_GUARDRAIL_LOADER_SLOT = '[a-z.]+'; "
     r"\$env:AI_GUARDRAIL_LOADER = '1'; "
 )
-LOADER_VERSION = "1.0.0"
+LOADER_VERSION = "1.1.0"
+DEFAULT_CODEX_REPO = "https://github.com/ashiyasayo/ai-guardrail-kit.git"
+_BIN_CMD_SHIMS = (
+    ("select-codex-mode.cmd", "select"),
+    ("verify-codex-mode.cmd", "verify"),
+    ("install-codex-guardrail-loader.cmd", "install-loader"),
+    ("prune-codex-runtime-cache.cmd", "prune"),
+    ("uninstall-codex-guardrail.cmd", "uninstall"),
+    ("codex-runtime-manager.cmd", ""),
+)
 LEGACY_MARKERS = (
     "AI_GUARDRAIL_GLOBAL_DEFAULT=1 ",
     "AI_GUARDRAIL_LOCAL_DEFAULT=1 ",
@@ -960,41 +969,86 @@ def _codex_failure(summary: str, *, returncode: Optional[int] = None, stderr: An
     return _error("E_HOOK_FAILED", "%s (%s)" % (summary, detail))
 
 
-def _run_codex_plugin(action: str) -> None:
+def _windows_cmd_shim(subcommand: str = "") -> bytes:
+    prefix = (subcommand + " ") if subcommand else ""
+    lines = [
+        "@echo off",
+        "setlocal",
+        'set "PYTHONUTF8=1"',
+        'set "SCRIPT=%~dp0codex-runtime-manager.py"',
+        "if defined AI_GUARDRAIL_PYTHON (",
+        '  "%AI_GUARDRAIL_PYTHON%" -c "import sys; raise SystemExit(sys.version_info < (3, 9))" >nul 2>nul',
+        "  if errorlevel 1 (",
+        "    echo %~n0: Python 3.9+ is required ^(AI_GUARDRAIL_PYTHON=%AI_GUARDRAIL_PYTHON%^) 1>&2",
+        "    exit /b 1",
+        "  )",
+        f'  "%AI_GUARDRAIL_PYTHON%" "%SCRIPT%" {prefix}%*',
+        "  exit /b %ERRORLEVEL%",
+        ")",
+        'python3 -c "import sys; raise SystemExit(sys.version_info < (3, 9))" >nul 2>nul',
+        "if not errorlevel 1 (",
+        f'  python3 "%SCRIPT%" {prefix}%*',
+        "  exit /b %ERRORLEVEL%",
+        ")",
+        'python -c "import sys; raise SystemExit(sys.version_info < (3, 9))" >nul 2>nul',
+        "if not errorlevel 1 (",
+        f'  python "%SCRIPT%" {prefix}%*',
+        "  exit /b %ERRORLEVEL%",
+        ")",
+        'py -3 -c "import sys; raise SystemExit(sys.version_info < (3, 9))" >nul 2>nul',
+        "if not errorlevel 1 (",
+        f'  py -3 "%SCRIPT%" {prefix}%*',
+        "  exit /b %ERRORLEVEL%",
+        ")",
+        "echo %~n0: Python 3.9+ is required 1>&2",
+        "exit /b 1",
+    ]
+    return ("\r\n".join(lines) + "\r\n").encode("utf-8")
+
+
+def _run_codex_cli(cli_args: List[str], *, summary: str = "Codex CLI operation failed",
+                   check: bool = True) -> subprocess.CompletedProcess:
     codex = shutil.which("codex")
     if not codex:
         raise _error("E_HOOK_FAILED", "Codex CLI is unavailable")
-    command = [codex, "plugin", action, LOADER_PLUGIN_ID]
+    command = [codex, *cli_args]
     # Windows 的測試 fake 是 Bash script；正式 Codex 通常是 exe/cmd，仍維持 shell=False。
     if os.name == "nt" and Path(codex).suffix.lower() not in (".exe", ".cmd", ".bat"):
         bash = script_bash()
         if bash:
-            command = [bash, codex, "plugin", action, LOADER_PLUGIN_ID]
+            command = [bash, codex, *cli_args]
     try:
         result = subprocess.run(command, capture_output=True, timeout=30, shell=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise _codex_failure("Codex plugin operation failed", exc=exc) from exc
-    if result.returncode != 0:
-        raise _codex_failure("Codex plugin operation failed",
-                             returncode=result.returncode, stderr=result.stderr)
+        raise _codex_failure(summary, exc=exc) from exc
+    if check and result.returncode != 0:
+        raise _codex_failure(summary, returncode=result.returncode, stderr=result.stderr)
+    return result
+
+
+def _run_codex_plugin(action: str) -> None:
+    _run_codex_cli(["plugin", action, LOADER_PLUGIN_ID], summary="Codex plugin operation failed")
 
 
 def _remove_codex_marketplace() -> None:
-    codex = shutil.which("codex")
-    if not codex:
-        raise _error("E_HOOK_FAILED", "Codex CLI is unavailable")
-    command = [codex, "plugin", "marketplace", "remove", "ai-guardrail-kit"]
-    if os.name == "nt" and Path(codex).suffix.lower() not in (".exe", ".cmd", ".bat"):
-        bash = script_bash()
-        if bash:
-            command = [bash, codex, "plugin", "marketplace", "remove", "ai-guardrail-kit"]
+    _run_codex_cli(["plugin", "marketplace", "remove", "ai-guardrail-kit"],
+                   summary="Codex marketplace operation failed")
+
+
+def _discover_codex_plugin_root(plugin_id: str) -> Path:
+    result = _run_codex_cli(["plugin", "list", "--json"], summary="Codex plugin query failed")
     try:
-        result = subprocess.run(command, capture_output=True, timeout=30, shell=False)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise _codex_failure("Codex marketplace operation failed", exc=exc) from exc
-    if result.returncode != 0:
-        raise _codex_failure("Codex marketplace operation failed",
-                             returncode=result.returncode, stderr=result.stderr)
+        data = json.loads(result.stdout.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise _error("E_HOOK_FAILED", f"invalid codex plugin list output: {exc}") from exc
+    for item in data.get("installed", []) if isinstance(data, dict) else []:
+        if isinstance(item, dict) and item.get("pluginId") == plugin_id:
+            path = (item.get("source") or {}).get("path")
+            if isinstance(path, str) and path:
+                if os.name == "nt" and re.match(r"^/[A-Za-z]/", path):
+                    path = path[1].upper() + ":" + path[2:]
+                return Path(path).resolve(strict=True)
+    raise _error("E_RUNTIME_MISSING", f"plugin not found in codex plugin list: {plugin_id}")
 
 
 def install_loader(repo: Optional[Path], plugin_root: Optional[Path], update: bool = False, remove: bool = False) -> None:
@@ -1017,7 +1071,9 @@ def install_loader(repo: Optional[Path], plugin_root: Optional[Path], update: bo
         release / "loader.py", release / "manager.py", stable, stable_manager, current,
         bin_dir / "select-codex-mode", bin_dir / "verify-codex-mode",
         bin_dir / "install-codex-guardrail-loader", bin_dir / "prune-codex-runtime-cache",
-        bin_dir / "uninstall-codex-guardrail", bin_dir / "codex-runtime-manager.py", hooks,
+        bin_dir / "uninstall-codex-guardrail", bin_dir / "codex-runtime-manager.py",
+        *(bin_dir / shim_name for shim_name, _ in _BIN_CMD_SHIMS),
+        hooks,
     ]
     snapshots: Dict[Path, Optional[Tuple[bytes, int]]] = {}
     for path in managed_paths:
@@ -1053,7 +1109,8 @@ def install_loader(repo: Optional[Path], plugin_root: Optional[Path], update: bo
             for path in (current, stable, stable_manager, release / "loader.py", release / "manager.py",
                          bin_dir / "select-codex-mode", bin_dir / "verify-codex-mode",
                          bin_dir / "install-codex-guardrail-loader", bin_dir / "prune-codex-runtime-cache",
-                         bin_dir / "uninstall-codex-guardrail", bin_dir / "codex-runtime-manager.py"):
+                         bin_dir / "uninstall-codex-guardrail", bin_dir / "codex-runtime-manager.py",
+                         *(bin_dir / shim_name for shim_name, _ in _BIN_CMD_SHIMS)):
                 _remove_managed_file(path)
         except BaseException as error:
             try:
@@ -1089,6 +1146,8 @@ def install_loader(repo: Optional[Path], plugin_root: Optional[Path], update: bo
             if source.is_file():
                 _atomic_write(bin_dir / name, source.read_bytes(), 0o755)
         _atomic_write(bin_dir / "codex-runtime-manager.py", source_manager.read_bytes(), 0o644)
+        for shim_name, subcommand in _BIN_CMD_SHIMS:
+            _atomic_write(bin_dir / shim_name, _windows_cmd_shim(subcommand), 0o755)
         _atomic_write(current, _json_bytes({"schema_version": 1, "loader_version": LOADER_VERSION, "entrypoint": "loader.py", "complete": True}))
         if os.environ.get("AI_GUARDRAIL_TEST_FAIL_LOADER_HOOKS") == "1":
             raise _error("E_HOOK_FAILED", "test-injected loader hook failure")
@@ -1138,24 +1197,6 @@ def identity_from_manifest(
         "archive_size": item["archive_size"],
         "entrypoints": dict(item["entrypoints"]),
     })
-
-
-def preserve_compatible_development_identity(
-        existing: Optional[Mapping[str, Any]], candidate: Mapping[str, Any]) -> Dict[str, Any]:
-    """相同本機 payload 沿用舊 identity，避免共用 digest cache 被無謂替換。"""
-    checked = validate_identity(candidate)
-    if not isinstance(existing, dict):
-        return checked
-    old = validate_identity(existing)
-    development_sources = {"development", "local", "test"}
-    stable_fields = ("mode", "archive_sha256", "archive_size", "entrypoints")
-    if (old["source"] in development_sources
-            and checked["source"] in development_sources
-            and all(old[field] == checked[field] for field in stable_fields)):
-        # cache 以 archive digest 為鍵；payload 未變時沿用舊 identity，才能讓其他仍引用
-        # v1 development identity 的 selector 繼續驗證。正式 GitHub identity 不走此路徑。
-        return old
-    return checked
 
 
 def preserve_compatible_development_identity(
@@ -1506,8 +1547,6 @@ def prepare_selection(args: argparse.Namespace) -> Dict[str, Any]:
         manifest, args.mode, "development" if source.development else source_name,
         trusted_commit,
     )
-    if source.development:
-        identity = preserve_compatible_development_identity(existing_identity, identity)
     if source.development:
         identity = preserve_compatible_development_identity(existing_identity, identity)
     archive = source.fetch_archive(identity["archive_url"])
@@ -2027,6 +2066,14 @@ def parser() -> argparse.ArgumentParser:
     prune_mode.add_argument("--dry-run", action="store_true")
     prune_mode.add_argument("--apply", action="store_true")
     sub.add_parser("clean-legacy")
+    refresh = sub.add_parser("refresh-ref")
+    refresh.add_argument("ref")
+    refresh.add_argument("--repo", default=DEFAULT_CODEX_REPO)
+    refresh.add_argument("--marketplace", default="ai-guardrail-kit")
+    refresh.add_argument("--plugin", default="ai-guardrail-loader")
+    bootstrap = sub.add_parser("bootstrap")
+    bootstrap.add_argument("--marketplace", default="ai-guardrail-kit")
+    bootstrap.add_argument("--plugin", default="ai-guardrail-loader")
     return p
 
 
@@ -2144,6 +2191,30 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return 0
         if args.command == "clean-legacy":
             clean_legacy_global_hooks()
+            return 0
+        if args.command == "refresh-ref":
+            _run_codex_cli(["plugin", "marketplace", "remove", args.marketplace],
+                           summary="Codex marketplace operation failed", check=False)
+            _run_codex_cli(
+                ["plugin", "marketplace", "add", args.repo, "--ref", args.ref,
+                 "--sparse", ".agents", "--sparse", "codex/plugins"],
+                summary="Codex marketplace operation failed",
+            )
+            plugin_id = f"{args.plugin}@{args.marketplace}"
+            _run_codex_cli(["plugin", "remove", plugin_id],
+                           summary="Codex plugin operation failed", check=False)
+            _run_codex_cli(["plugin", "add", plugin_id],
+                           summary="Codex plugin operation failed")
+            plugin_root = _discover_codex_plugin_root(plugin_id)
+            install_loader(None, plugin_root, update=True)
+            print(f"Refreshed {plugin_id} to ref {args.ref}")
+            return 0
+        if args.command == "bootstrap":
+            plugin_id = f"{args.plugin}@{args.marketplace}"
+            plugin_root = _discover_codex_plugin_root(plugin_id)
+            install_loader(None, plugin_root, update=True)
+            print(f"Bootstrapped {plugin_id} from {plugin_root}")
+            print_setup_next_steps()
             return 0
     except ManagerError as error:
         print("%s: %s" % (error.code, error), file=sys.stderr)

@@ -1,6 +1,6 @@
 {
   "name": "ai-guardrail-loader",
-  "description": "Stable Codex hook loader for verified per-project guardrail runtimes, with four lightweight planning, debugging, delegated-development, and review skills.",
+  "description": "Stable Codex hook loader for verified per-project guardrail runtimes, with five lightweight planning, debugging, delegated-development, review, and test-driven-development skills.",
   "skills": "./skills/",
   "interface": {
     "displayName": "AI Guardrail Loader",

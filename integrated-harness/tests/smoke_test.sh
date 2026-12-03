@@ -115,6 +115,21 @@ check_deny "無拆解時拒絕寫入" "$out"
 out="$(run_hook "$PLAN" '{"tool_name":"Write","tool_input":{"file_path":".claude/plan/decomposition.md","content":"x"}}')"
 check_allow "允許撰寫拆解" "$out"
 
+cat > "$WORKDIR/.claude/orchestration-policy.md" <<'EOF'
+## 核准模式
+- Approval Mode: strict
+
+## 計畫前可載入技能 Allowlist
+- `claude-security:claude-security`
+EOF
+out="$(run_hook "$PLAN" '{"tool_name":"Skill","tool_input":{"skill":"brainstorming"}}')"
+check_allow "無拆解時放行隨附技能" "$out"
+out="$(run_hook "$PLAN" '{"tool_name":"Skill","tool_input":{"skill":"claude-security:claude-security"}}')"
+check_allow "無拆解時放行政策 Allowlist 技能" "$out"
+out="$(run_hook "$PLAN" '{"tool_name":"Skill","tool_input":{"skill":"other:unlisted"}}')"
+check_deny "無拆解時拒絕未列於 Allowlist 之技能" "$out" '找不到拆解文件'
+rm -f "$WORKDIR/.claude/orchestration-policy.md"
+
 for tool in EnterPlanMode LSP TaskGet TaskList TaskOutput CronList ListMcpResourcesTool ReadMcpResourceTool ToolSearch WaitForMcpServers; do
   out="$(run_hook "$PLAN" "{\"tool_name\":\"$tool\",\"tool_input\":{}}")"
   check_allow "無拆解時放行 pre-plan safe tool：$tool" "$out"

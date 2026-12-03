@@ -20,6 +20,8 @@ APPROVAL_MODE_PATTERN = re.compile(
     r"(?m)^[ \t]*-[ \t]+Approval Mode[：:][ \t]*(strict|standard|light)[ \t]*$"
 )
 STRICT_BASH_ALLOWLIST_HEADER = "## Strict Bash 測試與建置 Allowlist"
+PRE_PLAN_SKILL_ALLOWLIST_HEADER = "## 計畫前可載入技能 Allowlist"
+SKILL_NAME_PATTERN = re.compile(r"[A-Za-z0-9_.:-]+")
 POLICY_LIST_ITEM_PATTERN = re.compile(r"^[ \t]*-[ \t]+`([^`]+)`[ \t]*$")
 ENV_ASSIGNMENT_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 # 只攔截完整路徑段 `.claude`：後接英數、底線或連字號視為不同名稱而放行（例如
@@ -89,14 +91,30 @@ def personal_policy_path() -> str:
     return os.path.join(home, ".claude", "orchestration-policy.md")
 
 
+def bundled_policy_path() -> str:
+    # hook 上一層目錄的範本：plugin 版是 plugin 內附範本；copy-in 版即專案政策檔本身，
+    # 因此同一段程式碼在兩種發佈型態都不會改變 copy-in 的既有行為。
+    return os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        "orchestration-policy.md",
+    )
+
+
 def resolve_policy_path(root: str) -> str:
-    """專案政策檔永遠優先；專案檔存在但無法讀取時不 fallback，維持 fail closed。"""
+    """專案政策檔永遠優先；專案檔存在但無法讀取時不 fallback，維持 fail closed。
+
+    專案與個人層級都沒有政策檔時，唯讀改用內附範本（不寫入專案），讓 plugin 安裝
+    與 copy-in 一樣具備範本預設的 strict allowlist 與技能清單。
+    """
     project_policy = exact_path(root, POLICY_PATH)
     if os.path.exists(project_policy):
         return project_policy
     personal = personal_policy_path()
     if os.path.isfile(personal):
         return personal
+    bundled = bundled_policy_path()
+    if os.path.isfile(bundled):
+        return bundled
     return project_policy
 
 
@@ -318,6 +336,8 @@ def target_in_scope(target: str, scopes: list[tuple[str, bool]]) -> bool:
 
 def check_plan(root: str, mode: str) -> tuple[bool, str, list[tuple[str, bool]]]:
     path = exact_path(root, PLAN_PATH)
+    if os.path.islink(path):
+        return False, f"拆解文件不得為符號連結：{PLAN_PATH}。", []
     try:
         with open(path, encoding="utf-8") as handle:
             content = handle.read()
@@ -342,6 +362,8 @@ def plan_digest(path: str) -> str:
 def check_approval(root: str) -> tuple[bool, str]:
     approval = exact_path(root, APPROVAL_PATH)
     plan = exact_path(root, PLAN_PATH)
+    if os.path.islink(approval) or os.path.islink(plan):
+        return False, "核准紀錄與拆解文件不得為符號連結。"
     if not os.path.isfile(approval):
         return False, "尚未取得人類核准。"
     try:
@@ -375,6 +397,42 @@ def is_bundled_skill(tool_input: object) -> bool:
     return bare in BUNDLED_SKILLS
 
 
+def parse_pre_plan_skill_allowlist(root: str) -> set[str]:
+    """讀取人類在政策檔列出的計畫前可載入技能；任何異常一律回傳空集合（fail closed）。
+
+    區段不存在視為空清單，讓沒有此區段的既有政策檔維持原行為；任一項格式不合格時
+    整份清單失效，避免部分解析造成意料外的放行。
+    """
+    try:
+        with open(resolve_policy_path(root), encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    except (OSError, UnicodeDecodeError):
+        return set()
+    try:
+        start = lines.index(PRE_PLAN_SKILL_ALLOWLIST_HEADER) + 1
+    except ValueError:
+        return set()
+    skills: set[str] = set()
+    for line in lines[start:]:
+        if line.startswith("## "):
+            break
+        if not line.strip():
+            continue
+        match = POLICY_LIST_ITEM_PATTERN.fullmatch(line)
+        if not match or not SKILL_NAME_PATTERN.fullmatch(match.group(1)):
+            return set()
+        skills.add(match.group(1))
+    return skills
+
+
+def is_policy_allowed_skill(tool_input: object, root: str) -> bool:
+    """判斷 Skill 呼叫是否列在政策檔清單；採完整名稱精確比對。"""
+    if not isinstance(tool_input, dict):
+        return False
+    name = tool_input.get("skill")
+    return isinstance(name, str) and name in parse_pre_plan_skill_allowlist(root)
+
+
 def check(data: dict) -> Optional[str]:
     """回傳攔截原因；None 表示放行。供 guard.py 匯入，不做任何 I/O。"""
     tool = data.get("tool_name", "")
@@ -385,6 +443,8 @@ def check(data: dict) -> Optional[str]:
     policies = {
         os.path.realpath(exact_path(root, POLICY_PATH)),
         os.path.realpath(personal_policy_path()),
+        # 內附範本在缺檔時會成為生效政策，同樣只能由人類修改
+        os.path.realpath(bundled_policy_path()),
     }
 
     mode = approval_mode(root)
@@ -427,7 +487,9 @@ def check(data: dict) -> Optional[str]:
             return None
     elif tool in PRE_PLAN_SAFE_TOOLS:
         return None
-    elif tool == "Skill" and is_bundled_skill(tool_input):
+    elif tool == "Skill" and (
+        is_bundled_skill(tool_input) or is_policy_allowed_skill(tool_input, root)
+    ):
         return None
 
     passed, reason, scopes = check_plan(root, mode)

@@ -8,7 +8,8 @@ permissions 與 hook 支援，不會自動受到同等保護。
 政策檔查找順序：專案 `.claude/orchestration-policy.md` 永遠優先；僅在專案檔完全
 不存在時，才讀取個人層級 `~/.claude/orchestration-policy.md`。注意：個人層級檔
 若設為較寬鬆模式（standard／light），會一併放寬「所有沒有專案政策檔的專案」，
-高風險專案請務必建立專案層級政策檔；兩處皆無時一律以 strict 運作。
+高風險專案請務必建立專案層級政策檔。plugin 安裝時兩處皆無則唯讀改用 plugin 內附
+範本（預設 strict，不會寫入專案）；仍無法讀取時一律以 strict 運作。
 
 ## 核准模式
 
@@ -39,6 +40,11 @@ command substitution 或環境變數指派前綴。入口內部仍受 permission
 相對路徑且不得帶選項，`git commit` 只接受 `-m`／`--message`（拒絕 `--amend`、
 `--no-verify`、`-a` 等）。`git push` 屬對外動作，不建議加入。
 
+「計畫前可載入技能 Allowlist」列出可在拆解文件建立前載入的其他技能（本套件隨附的
+五個技能不必列入）。名稱須與 `Skill` 呼叫完全一致（含 plugin 前綴，不支援萬用字元），
+任一項格式不合格時整份清單失效。列入只解除「載入技能」這一步，不構成授權：技能內的
+Bash、寫入、代理派工與工作流程仍各自受計畫、核准與上方 allowlist 管制。
+
 ## Strict Bash 測試與建置 Allowlist
 
 - `bash tests/`
@@ -46,6 +52,10 @@ command substitution 或環境變數指派前綴。入口內部仍受 permission
 - `dotnet build`
 - `npm test`
 - `npm run build`
+
+## 計畫前可載入技能 Allowlist
+
+- `claude-security:claude-security`
 
 ## 單位與技術堆疊
 

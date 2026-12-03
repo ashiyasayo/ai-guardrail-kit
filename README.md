@@ -1,34 +1,249 @@
 # ai-guardrail-kit
 
-本儲存庫提供 Claude Code 與 Codex 兩套平台實作。四種產品模式在各平台內皆應
-**互斥、擇一啟用**；兩個平台的生命週期與核准語意不同，不應視為完全相同。
-Claude Code 方案把 AI 協作開發從
-單純的 prompt 約定，提升為「軟性決策規則 ＋ 硬性工具關卡（PreToolUse
-hooks）」。`decomposition-gate`、`harness` 與 `integrated-harness` 三個根目錄
-功能與用途各自獨立、不可同時安裝，其中 `integrated-harness` 是整合另外兩者能力的
-完整版，而非疊加安裝；`sensitive-data-guard` 則以獨立 plugin 提供第四種資料保護模式。
+替 AI 協作開發加上工具關卡：先完成任務拆解、檢查敏感資料，或在寫入前取得人類核准。
+你可以依需求選擇其中一種模式，不必一次採用全部流程。
 
-> **實驗性：GitHub Copilot (VS Code)**（Preview）——第三平台目前提供兩種模式：
-> [`decomposition-gate`](copilot/plugins/decomposition-gate/) 與
-> [`sensitive-data-guard`](copilot/plugins/sensitive-data-guard/)，見下方
-> 「快速開始 › GitHub Copilot」。兩者**互斥、不得同時安裝**（都註冊 `PreToolUse`
-> 且都含 `hook_protocol.py`）。Windows 主線實機驗證、macOS／Linux 附帶未驗；
-> `sensitive-data-guard` 的提示詞阻擋輸出形狀另有未驗項。不影響上述 Claude／Codex
-> 四模式的互斥語意。
+支援 Claude Code、Codex，以及實驗性的 GitHub Copilot（VS Code）。**同一平台、同一專案只啟用一種模式**；
+`integrated-harness` 已整合其他模式的能力，不需疊加安裝。各平台的核准與生命週期不同，不能混用安裝步驟。
+
+## 從這裡開始
+
+1. 先看下方的模式表，選擇需要的防護。
+2. 依平台安裝：[Codex](#codex)、[Claude Code](#claude-code)、[GitHub Copilot](#github-copilot-vs-code實驗性preview)。
+3. 安裝後完成模式設定、驗證與重新開啟對話；**已安裝不代表已啟用**。
+
+常用說明：[移除](#移除-plugin) · [完整功能對照](#claude-codecodex-完整功能對照) ·
+[CLI 指令](CLI_REFERENCE.md) · [架構](ARCHITECTURE.md) · [版本紀錄](CHANGELOG.md)。
+
+## 四種模式總覽
+
+| 你的需求 | 選擇模式 | 注意事項 |
+| --- | --- | --- |
+| 寫入前先完成任務拆解 | [`decomposition-gate`](decomposition-gate/) | 不提供人工核准或敏感資料防護 |
+| 只檢查憑證與個資，保留原有流程 | `sensitive-data-guard` | 不包含拆解、人工核准或危險命令檢查 |
+| 已有自己的計畫流程，需要人工核准與安全檢查 | [`harness`](harness/) | 不要求任務拆解 |
+| 同時需要拆解、修改範圍、核准與安全檢查 | [`integrated-harness`](integrated-harness/) | 人工核准需求依 strict／standard／light 政策而異 |
+
+| 平台 | 可選模式 | 安裝方式 |
+| --- | --- | --- |
+| Claude Code | 四種皆支援 | marketplace；其中三種另有 copy-in |
+| Codex | 四種皆支援 | 安裝一個 Loader，再選擇模式 |
+| GitHub Copilot（Preview） | decomposition-gate、sensitive-data-guard | copy-in |
+
+Copilot 的 Windows 接線僅有 2026 年舊環境的實機紀錄；Windows `launch.ps1`
+編碼已修正為 UTF-8 with BOM 並通過 PowerShell 5.1 隔離測試，但新版 Copilot
+harness 仍有契約相容性風險，且 VS Code 端對端與 macOS／Linux 均未實機驗證，詳見其安裝章節。
 
 ## 需求環境
 
-- [Claude Code](https://docs.claude.com/en/docs/claude-code) CLI
+- 你要使用的平台：Claude Code CLI、Codex，或支援 Agent hooks 的 VS Code／GitHub Copilot。
 - Python 3.9+（四種模式統一版本需求）——**唯一**執行期依賴，僅需直譯器本身，
-  hooks 只用標準函式庫，不需 `pip install` 任何套件。Claude Code 的設定會依序探測
-  `python3`、`python`、`py`；Codex 的 selector、loader installer、verifier 與 prune
-  wrapper 預設依序探測 `python3`、`python`。若 Codex 環境只有 Windows `py` launcher
-  或自訂 Python 路徑，請設定 `AI_GUARDRAIL_PYTHON`；若管理入口找不到可用的 Python，
-  命令會以錯誤結束；已安裝 loader 在 runtime 不可用時則會直接失敗（fail closed，
-  不會誤放行）。
-- git（`integrated-harness` 的核准機制以 SHA-256 綁定拆解文件內容）
+  hooks 只用標準函式庫，不需 `pip install` 任何套件。Claude Code 與 Codex 的管理腳本
+  及 hook 入口皆依序探測 `python3`、`python`、`py -3`（需 Python 3.9+）；若有自訂路徑或
+  需固定直譯器，設定 `AI_GUARDRAIL_PYTHON` 即可（指定後不靜默回退，不可用時直接失敗）。
+  已安裝 loader 在 runtime 不可用時則會直接失敗（fail closed，不會誤放行）。
+- 使用本機 checkout 或 Git 操作時需安裝 git；以下 Bash 範例需在 Bash 執行，Windows 可選 PowerShell 專用範例。
 
 ## 快速開始
+
+### Codex
+
+Codex 安裝依序完成：**安裝 Loader → 取得發布 SHA → 部署工具並選模式 → 驗證並信任 hooks**。
+Loader 是共用入口；模式設定（selector）決定各專案使用哪一種防護。不需要先 clone 儲存庫。
+
+#### 1. 安裝 Loader
+
+在終端機執行：
+
+```text
+codex plugin marketplace add https://github.com/ashiyasayo/ai-guardrail-kit.git --ref main --sparse .agents --sparse codex/plugins
+codex plugin add ai-guardrail-loader@ai-guardrail-kit
+codex plugin list --json
+```
+
+從最後一個指令的結果找到 `ai-guardrail-loader` 的安裝目錄，以下稱為 `<plugin-directory>`。
+`--ref main` 取得最新主幹；固定版本時可改為發布 tag。**marketplace 的 tag 與下方 runtime 的 commit SHA 是不同用途**。
+
+#### 2. 準備安裝目錄與發布 commit
+
+到[官方 Releases](https://github.com/ashiyasayo/ai-guardrail-kit/releases)，選擇要使用的版本，
+複製 `Immutable runtime identity` 中的完整 40 位 commit SHA。下一步請填入：
+
+- `<plugin-directory>`：剛查到的 Loader 安裝目錄。
+- `<40-hex-commit>`：從 Release 複製的 SHA，不能填 `main` 或 `vX.Y.Z`。
+
+#### 3. 部署工具並選擇模式
+
+以下以 `integrated-harness` 為例，設為目前使用者所有專案的預設模式。
+只執行符合你終端機的那一組指令；其他模式請替換模式名稱。
+
+**Windows PowerShell**（不需要 Git Bash／WSL）：
+
+```powershell
+$pluginRoot = '<plugin-directory>'
+$runtimeCommit = '<40-hex-commit>'
+$codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
+$manager = Join-Path $codexHome 'guardrail\bin\codex-runtime-manager.py'
+
+py -3 "$pluginRoot\hooks\manager.py" install-loader --plugin-root "$pluginRoot"
+py -3 $manager select integrated-harness --scope user --ref $runtimeCommit
+py -3 $manager verify integrated-harness --scope user --diagnose
+```
+
+若沒有 `py` launcher，將 `py -3` 改為 Python 3.9+ 的 `python`。
+
+**Bash**（Linux／macOS／Git Bash／WSL）：
+
+```bash
+plugin_root='<plugin-directory>'
+runtime_commit='<40-hex-commit>'
+guardrail_bin="${CODEX_HOME:-$HOME/.codex}/guardrail/bin"
+
+"$plugin_root/hooks/install-codex-guardrail-loader" --plugin-root "$plugin_root"
+"$guardrail_bin/select-codex-mode" integrated-harness --scope user --ref "$runtime_commit"
+"$guardrail_bin/verify-codex-mode" integrated-harness --scope user --diagnose
+```
+
+#### 4. 確認實際生效
+
+- 看驗證結果的 `EFFECTIVE`：確認模式與 scope 符合預期。`user` 只是全域預設，既有專案設定可以覆蓋它。
+- 開啟新的 Codex thread；首次安裝或 hook 更新後，用 `/hooks` 審閱並信任 `ai-guardrail-loader`。
+- 本機驗證只證明設定、快取與接線；宿主是否信任並實際執行 hooks，仍需在目標 client 確認。
+
+安裝或驗證指令會列出下一步；若失敗，依錯誤訊息修復後重試。
+Loader 也提供 `$brainstorming`、`$systematic-debugging`、`$subagent-driven-development`、
+`$requesting-code-review` 與 `$test-driven-development` 五個技能。
+
+#### 只想套用到單一專案？
+
+將 `--scope user` 改為 `--scope project` 並指定目標專案。PowerShell manager 使用
+`--project '你的專案絕對路徑'`；Bash wrapper 則將專案路徑放在命令最後。
+這個路徑是你要保護的專案，不是本套件的原始碼目錄。
+
+| scope | 用途 | 設定位置 |
+| --- | --- | --- |
+| `user` | 個人全域預設 | `$CODEX_HOME/guardrail/default-runtime.json` |
+| `project` | 可提交的專案設定 | `<project>/.codex/guardrail/runtime.json` |
+| `local` | 僅本機的專案覆寫 | `<project>/.codex/guardrail/runtime.local.json` |
+
+優先序為 **local > project > user > disabled**。未設定 `CODEX_HOME` 時，預設為 `~/.codex`。
+更新 Loader、切換模式或更新 runtime 後，都請重新開啟 thread；更新與離線操作見
+[Codex 完整指南](docs/codex-marketplace.md)、[相容性與遷移](docs/codex-hook-compatibility.md)。
+
+#### Codex marketplace、git clone 與 selector 的關係
+
+marketplace 提供 Loader 來源；selector 選擇模式與版本；`git clone` 只在需要本機 checkout
+管理入口或開發來源時使用。四個模式不需各自 `plugin add/remove`。
+runtime 下載後先驗證 SHA-256；hook 熱路徑只使用已驗證的本機快取，不連網。
+本機開發來源與相容性 global installer 的操作請見 [Codex 完整指南](docs/codex-marketplace.md)。
+
+### Claude Code
+
+Claude Code 可透過 marketplace 安裝；也可選擇下方的 copy-in 方式。兩種方式擇一，避免重複載入 hooks。
+模式切換、更新與設定範圍詳見 [Claude 完整指南](docs/claude-marketplace.md)。
+
+從 GitHub 註冊 Claude Code marketplace 並以 Claude 原生 CLI 安裝（不需 clone，不經本儲存庫 selector）：
+
+```bash
+claude plugin marketplace add https://github.com/ashiyasayo/ai-guardrail-kit.git --scope project --sparse .claude-plugin claude/plugins
+claude plugin install integrated-harness@ai-guardrail-kit --scope project
+```
+
+`--sparse .claude-plugin claude/plugins` 下載 marketplace manifest 與 plugin 套件。
+如需僅供本機使用，將 `--scope project` 改為 `--scope local`（或下方 `user` scope）。
+
+若要使用本儲存庫的 selector／verifier（提供本地套件驗證、跨 scope 互斥與失敗回滾），須先在本套件
+checkout 根目錄以本地目錄來源註冊 marketplace，詳細步驟見 [`docs/claude-marketplace.md`](docs/claude-marketplace.md)：
+
+若要讓 selector 管理單一模式在所有 Claude Code 專案全域執行，請在本套件 checkout 根目錄操作。先以本機 checkout
+註冊 `user` scope，再使用 selector／verifier：
+
+```bash
+claude plugin marketplace add "$(pwd)" --scope user
+./scripts/select-claude-mode integrated-harness --scope user .
+./scripts/verify-claude-mode integrated-harness .
+```
+
+若沒有本機 checkout，也可直接使用 Claude 原生 CLI 從 GitHub 安裝；這條替代流程
+不由本專案 selector／verifier 驗證：
+
+```bash
+claude plugin marketplace add https://github.com/ashiyasayo/ai-guardrail-kit.git --scope user --sparse .claude-plugin claude/plugins
+claude plugin install integrated-harness@ai-guardrail-kit --scope user
+claude plugin list --json
+```
+
+確認原生清單中的 plugin `scope` 為 `user` 且 `enabled` 為 `true`。安裝、更新或移除後，
+請重新開啟 Claude Code session；原生流程移除全域模式可執行：
+
+```bash
+claude plugin uninstall integrated-harness@ai-guardrail-kit --scope user
+```
+
+#### 替代方式：copy-in
+
+先 clone 本儲存庫，並在 checkout 根目錄執行下方指令；`your-project` 請替換成目標專案路徑。
+
+`decomposition-gate`、`harness` 與 `integrated-harness` 也可「複製即用」（仍需 Python），依需求擇一複製
+對應目錄下的 `.claude/` 到你的專案（若專案已有 `.claude/settings.json`，
+請手動合併 hooks 區塊，勿直接覆蓋）：
+
+```bash
+# 範例：只需要拆解品質閘門
+cp -r decomposition-gate/.claude your-project/
+
+# 範例：只需要人類核准與安全 hook
+cp -r harness/.claude your-project/
+
+# 範例：完整方案
+cp -r integrated-harness/.claude your-project/
+
+chmod +x your-project/.claude/hooks/*.py
+```
+
+詳細設定與核准流程請見各目錄的 `README.md`。
+
+### GitHub Copilot (VS Code)（實驗性，Preview）
+
+兩種模式皆為 copy-in 安裝（無 marketplace／selector），且**互斥、不得同時安裝**。
+先 clone 本儲存庫，在 checkout 根目錄執行下方指令，將 `your-project` 換成目標專案路徑。
+
+> **目前仍不宜依賴這些 hook 作為正式防護。** 兩模式的 Windows `launch.ps1` 已修正為
+> UTF-8 with BOM 並通過 Windows PowerShell 5.1（CP950）隔離測試；但新版 Copilot
+> harness 的 hook 契約與現有實作仍有落差、命令式提示 hook 輸出不被採用，且尚未完成
+> VS Code 端對端實機驗證。2026 年的舊環境驗證不代表現行版本可用。
+
+**`decomposition-gate`**——透過 `PreToolUse` 封鎖寫入向量
+（`create_file`／`multi_replace_string_in_file`／`run_in_terminal`）直到完成拆解：
+
+```bash
+mkdir -p your-project/.github/hooks your-project/.github/guardrail/plan
+cp copilot/plugins/decomposition-gate/hooks/* your-project/.github/hooks/
+cp copilot/plugins/decomposition-gate/plan/decomposition.template.md your-project/.github/guardrail/plan/
+```
+
+**`sensitive-data-guard`**——設計上以 `PreToolUse` 檢查明文憑證與個資；提示詞
+個資阻擋尚未驗證，新版 Copilot harness 的命令式提示 hook 不採用輸出：
+
+```bash
+mkdir -p your-project/.github/hooks
+cp copilot/plugins/sensitive-data-guard/hooks/* your-project/.github/hooks/
+```
+
+接著在 VS Code 使用者設定加入 `"chat.useCustomAgentHooks": true` 與
+`"chat.hookFilesLocations": { ".github/hooks": true }`，Reload Window。上述為舊版
+Local harness 安裝方式；新版 Copilot harness 的設定及相容性尚待驗證。macOS／Linux
+未經 Copilot 實機驗證。
+
+`sensitive-data-guard` 與 Claude／Codex 版有三項**刻意的行為差異**：個資採 deny 而非
+遮罩改寫（`updatedInput` 在 VS Code 未驗，失效會無聲放行未遮罩內容）、個資與憑證都
+掃描 `run_in_terminal`（Claude 版不掃 Bash）、遞迴掃描整個 `tool_input` 而不依賴工具名
+白名單。另有未驗項：`UserPromptSubmit` 的阻擋輸出形狀尚未實機驗證，該道防線在驗證前
+不可宣稱有效。完整說明與限制見各模式 README：
+[`decomposition-gate`](copilot/plugins/decomposition-gate/README.md)、
+[`sensitive-data-guard`](copilot/plugins/sensitive-data-guard/README.md)。
+
+## 日常使用與核准
 
 任何模式若要求人工核准，AI 必須顯示可直接複製的完整核准命令，填入實際直譯器、
 核准程式絕對路徑、專案絕對路徑及本次操作參數；不得只顯示「請核准」、相對路徑、
@@ -62,295 +277,6 @@ Code session，接著可以繼續對話。命令會在目前工作目錄執行�
 審查／合併。這是低權限作業流程，不是 strict 核准的替代品；未來若需手機核准 strict，
 必須實作可驗證身分、範圍與短期效期的外部簽章核准機制。
 
-### Codex
-
-Codex hooks 採官方 `Bash`／`command` 事件格式。`ask` 尚未受支援，本專案改用
-人類終端機建立的 10 分鐘一次性核准；計畫草稿位於 `.codex/guardrail/plan/`。
-升級須更新 loader 與 runtime，並重新 `/hooks` 信任。詳見
-[相容性、遷移與驗證](docs/codex-hook-compatibility.md)。
-
-Codex 使用單一全域 `ai-guardrail-loader` 與每專案 content-addressed runtime；完整的
-安裝、切換、更新、驗證及限制請見
-[`docs/codex-marketplace.md`](docs/codex-marketplace.md)。Codex 四種模式皆需
-Python 3.9+，不可沿用下列 Claude copy-in 安裝步驟。
-
-從 GitHub 註冊 Codex marketplace：
-
-```bash
-codex plugin marketplace add https://github.com/ashiyasayo/ai-guardrail-kit.git --ref main --sparse .agents --sparse codex/plugins
-```
-
-`--ref main` 取得最新主幹；若要固定在某個發布版本，改指 tag（例如 `--ref v0.1.0`），
-版本語意見 [`VERSIONING.md`](VERSIONING.md)。
-`--sparse .agents --sparse codex/plugins` 下載 marketplace manifest 與 plugin 套件。註冊後安裝唯一的
-loader plugin（它提供一次性的遠端 bootstrap 入口）：
-
-```bash
-codex plugin add ai-guardrail-loader@ai-guardrail-kit
-```
-
-#### 全域套用快速指引（Loader＋五技能＋integrated-harness）
-
-若要讓目前使用者的所有 Codex 專案預設使用本套件，可依下列順序一次完成。Codex
-不直接全域安裝四個 mode plugin；只安裝全域 `ai-guardrail-loader`，再用 `user`
-selector 將 `integrated-harness` 設為全域 fallback：
-
-1. 先執行上方的 `codex plugin marketplace add ...` 與
-   `codex plugin add ai-guardrail-loader@ai-guardrail-kit`。
-2. 執行 `codex plugin list --json`，取得 `ai-guardrail-loader` 的
-   `<plugin-directory>`，並完成一次 loader bootstrap：
-
-   ```text
-   <plugin-directory>/hooks/install-codex-guardrail-loader --plugin-root <plugin-directory>
-   ```
-
-3. 將 `integrated-harness` 設為 user fallback 並驗證：
-
-   ```bash
-   guardrail_bin="${CODEX_HOME:-$HOME/.codex}/guardrail/bin"
-   "$guardrail_bin/select-codex-mode" integrated-harness --scope user --ref <40-hex-commit>
-   "$guardrail_bin/verify-codex-mode" integrated-harness --scope user
-   ```
-
-   Windows PowerShell 可改用 Python manager：
-
-   ```powershell
-   $pluginRoot = '<plugin-directory>'
-   $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
-   $manager = Join-Path $codexHome 'guardrail\bin\codex-runtime-manager.py'
-   py -3 "$pluginRoot\hooks\manager.py" install-loader --plugin-root "$pluginRoot"
-   py -3 $manager select integrated-harness --scope user --ref <40-hex-commit>
-   py -3 $manager verify integrated-harness --scope user
-   ```
-
-全域 Loader 會提供 `$brainstorming`、`$systematic-debugging`、
-`$subagent-driven-development`、`$requesting-code-review` 與
-`$test-driven-development` 五個技能；user selector 則讓
-`integrated-harness` hooks 成為未另行設定專案的預設 runtime。`project`／`local`
-selector 仍可覆寫全域設定，優先序為 `local > project > user > disabled`。安裝、更新或
-切換後請開啟新的 Codex thread；首次安裝或 hook 更新後另以 `/hooks` 審閱並信任
-`ai-guardrail-loader`。
-
-安裝 Loader 與驗證 selector 後，終端會顯示設定狀態及下一步；未設定模式時提供選擇模式的指令範本（須填入發布 commit），已設定時提供完整診斷指令。提示不代表宿主 hooks 已信任或實際執行。
-
-提示會區分指定 scope 與目前有效模式；移除驗證不建議重新啟用，診斷成功不重複要求診斷。模式選擇成功會列出驗證步驟；驗證失敗保留非零結束碼並列出修復方向與重試指令。輸出標示指令使用 PowerShell 或 POSIX shell。
-
-#### Codex marketplace、git clone 與 selector 的關係
-
-這三個步驟的職責不同，不能把 marketplace 註冊視為 selector 的替代品：
-
-| 步驟 | 作用 | 是否切換模式 |
-| --- | --- | --- |
-| `git clone` | 取得本專案的管理 CLI 與可選本機開發來源 | 否；不是已選 runtime 的執行期依賴 |
-| `codex plugin marketplace add` | 註冊 marketplace manifest 與 loader 來源 | 否；只註冊來源 |
-| `select-codex-mode` | 驗證並釘住指定 scope 的 runtime cache selector | 是 |
-| `verify-codex-mode` | 檢查 selector、cache identity 與 payload 完整性 | 否；只檢查 |
-
-因此，Codex 可由 remote marketplace plugin 完成 bootstrap；checkout 只提供管理 CLI
-與本機開發來源。marketplace 只提供 loader 來源；metadata 本身不負責 mode 選擇，
-selector 也不安裝／移除 mode plugin。不要用 `codex plugin add/remove` 管理四個 mode
-plugin，以免已安裝 plugin 與 hooks 設定不同步；唯一 loader 仍依上面的 bootstrap 流程管理，
-mode 則使用 selector 進行切換、更新及移除。
-
-註冊 marketplace 與安裝 loader 通常只需執行一次；之後切換模式不必重新 clone 或重新註冊
-marketplace。若不使用 checkout，先從 `codex plugin list --json` 找到已安裝的
-`<plugin-directory>`，執行一次 bootstrap，之後所有切換都使用全域入口：
-
-```text
-<plugin-directory>/hooks/install-codex-guardrail-loader --plugin-root <plugin-directory>
-```
-
-Windows PowerShell 不需要 Git Bash 或 WSL；可直接以 plugin 內附的 Python manager 完成
-一次 bootstrap，並設定所有專案共用的 `user` fallback。將 `<plugin-directory>` 替換成
-`codex plugin list --json` 顯示的安裝目錄：
-
-```powershell
-$pluginRoot = '<plugin-directory>'
-$codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
-$manager = Join-Path $codexHome 'guardrail\bin\codex-runtime-manager.py'
-
-py -3 "$pluginRoot\hooks\manager.py" install-loader --plugin-root "$pluginRoot"
-py -3 $manager select integrated-harness --scope user --ref <40-hex-commit>
-py -3 $manager verify integrated-harness --scope user
-```
-
-`integrated-harness` 可替換為 `decomposition-gate`、`sensitive-data-guard` 或 `harness`。
-若沒有 `py` launcher，改用 Python 3.9+ 的 `python`。`user` 是 fallback，既有 `project` 或
-`local` selector 仍會依 `local > project > user > disabled` 的優先權覆寫它；設定後請開啟新的
-Codex thread。首次安裝或 plugin hook 更新後，請在 Codex 輸入 `/hooks`，審閱並信任
-`ai-guardrail-loader` 的 hook；未信任的 plugin hook 不會執行。
-
-實際的模式切換指令如下；`project`／`local` scope 的 `<project-dir>` 是要套用設定的目標
-專案，不是 `ai-guardrail-kit` checkout。`user` scope 是所有專案共用的 fallback，
-可省略 `<project-dir>`；省略時使用目前目錄作為命令脈絡：
-
-```bash
-guardrail_bin="${CODEX_HOME:-$HOME/.codex}/guardrail/bin"
-"$guardrail_bin/select-codex-mode" harness --scope project --ref <40-hex-commit> /path/to/target-project
-"$guardrail_bin/verify-codex-mode" harness --scope project /path/to/target-project
-"$guardrail_bin/select-codex-mode" integrated-harness --scope user --ref <40-hex-commit>
-"$guardrail_bin/verify-codex-mode" integrated-harness --scope user
-```
-
-若是維護者要使用 checkout 內的本機 development source，才從 clone 根目錄執行等效入口：
-
-```bash
-cd /path/to/ai-guardrail-kit
-./scripts/select-codex-mode harness --scope user --ref <40-hex-commit>
-./scripts/verify-codex-mode harness --scope user
-```
-
-`user` scope 省略路徑時預設使用目前 checkout 作為命令脈絡；若使用 `project`／`local`
-scope，才在命令最後指定目標專案路徑。這是本機開發／測試流程，不是遠端安裝後的必要步驟。
-
-`--source github`（預設來源）的遠端下載只接受明確的 40 位 commit SHA；省略 `--ref`、
-branch、tag 與舊的 `AI_GUARDRAIL_ALLOW_MUTABLE_REF` 逃生口都會被拒絕。完整 SHA 應從
-官方 GitHub Release 的 `Immutable runtime identity` 取得；manifest v2 不再自報包含自己的
-commit，archive URL 由該外部 SHA 與受驗證的官方 repository 相對路徑推導。
-本機 `local`／`test` source 與既有 `--offline` cache 不受此限制。
-
-Windows PowerShell 不會直接執行這些沒有副檔名的 shell script；可在 Git Bash／WSL 使用
-全域 `$CODEX_HOME/guardrail/bin/...` 入口，或採用上方直接呼叫 Python manager 的流程。
-若使用 shell wrapper 而 Windows 只有 `py` launcher，請先設定
-`AI_GUARDRAIL_PYTHON=py`。
-
-Selector 支援三種 scope：`project` 寫入可提交的
-`<project>/.codex/guardrail/runtime.json`，`local` 寫入本機覆寫的
-`<project>/.codex/guardrail/runtime.local.json`，`user` 寫入
-`$CODEX_HOME/guardrail/default-runtime.json`（未設定時為
-`~/.codex/guardrail/default-runtime.json`）。有效模式 precedence 為
-`local > project > user > disabled`：
-
-```bash
-guardrail_bin="${CODEX_HOME:-$HOME/.codex}/guardrail/bin"
-"$guardrail_bin/select-codex-mode" harness --scope project --ref <40-hex-commit> .
-"$guardrail_bin/select-codex-mode" harness --scope local --ref <40-hex-commit> .
-"$guardrail_bin/select-codex-mode" harness --scope user --ref <40-hex-commit>
-"$guardrail_bin/verify-codex-mode" harness --scope user
-```
-
-Codex 的 plugin 安裝狀態只保留全域 loader；scope selector 可讓同一使用者的不同專案
-同時使用不同 mode 與 runtime。hook 接線固定指向 loader，不含 checkout 絕對路徑。
-
-使用 selector 選擇 `integrated-harness` 時，若個人政策檔不存在，會建立
-`~/.codex/guardrail/orchestration-policy.md`；既有個人政策不會被覆寫或在移除
-模式時刪除。完整政策語意請見
-[`codex/plugins/integrated-harness/README.md`](codex/plugins/integrated-harness/README.md)。
-
-若要將 `integrated-harness` 設為所有 Codex 專案的全域預設，也可使用上面的 `user`
-scope selector。另有僅針對 `integrated-harness` 的 checkout-only 相容性 global installer；
-註冊 marketplace 後於本儲存庫執行一次：
-
-```bash
-./scripts/install-codex-global-integrated-harness
-./scripts/verify-codex-global-integrated-harness
-```
-
-此操作只管理 loader 與 user fallback，保留既有的其他全域 hooks；不移除 project/local
-selector、其他 plugin 或個人政策。它等同於「安裝 loader，再選 user scope 的
-integrated-harness」，不是另一套 mode plugin 管理流程。解除 user fallback 與驗證：
-
-```bash
-./scripts/install-codex-global-integrated-harness --remove
-./scripts/verify-codex-global-integrated-harness --no-installed
-```
-
-完整行為與限制請見 [`docs/codex-marketplace.md`](docs/codex-marketplace.md)。
-
-### Claude Code
-
-Claude also provides a repository marketplace with mutually exclusive project,
-local, and user mode selection. See
-[`docs/claude-marketplace.md`](docs/claude-marketplace.md) for registration,
-selection, update, verification, removal, and scope behavior.
-
-從 GitHub 註冊 Claude Code marketplace（目前專案）：
-
-```bash
-claude plugin marketplace add https://github.com/ashiyasayo/ai-guardrail-kit.git --scope project --sparse .claude-plugin claude/plugins
-```
-
-`--sparse .claude-plugin claude/plugins` 下載 marketplace manifest 與 plugin 套件。
-如需僅供本機使用，將 `--scope project` 改為 `--scope local`。註冊後請依照
-[`docs/claude-marketplace.md`](docs/claude-marketplace.md) 使用 selector 選擇並啟用其中一種模式。
-
-若要讓 selector 管理單一模式在所有 Claude Code 專案全域執行，先以本機 checkout
-註冊 `user` scope，再使用 selector／verifier：
-
-```bash
-claude plugin marketplace add "$(pwd)" --scope user
-./scripts/select-claude-mode integrated-harness --scope user .
-./scripts/verify-claude-mode integrated-harness .
-```
-
-若沒有本機 checkout，也可直接使用 Claude 原生 CLI 從 GitHub 安裝；這條替代流程
-不由本專案 selector／verifier 驗證：
-
-```bash
-claude plugin marketplace add https://github.com/ashiyasayo/ai-guardrail-kit.git --scope user --sparse .claude-plugin claude/plugins
-claude plugin install integrated-harness@ai-guardrail-kit --scope user
-claude plugin list --json
-```
-
-確認原生清單中的 plugin `scope` 為 `user` 且 `enabled` 為 `true`。安裝、更新或移除後，
-請重新開啟 Claude Code session；原生流程移除全域模式可執行：
-
-```bash
-claude plugin uninstall integrated-harness@ai-guardrail-kit --scope user
-```
-
-三者皆為「複製即用（copy-in）」，沒有套件安裝或執行時相依，依需求擇一複製
-對應目錄下的 `.claude/` 到你的專案（若專案已有 `.claude/settings.json`，
-請手動合併 hooks 區塊，勿直接覆蓋）：
-
-```bash
-# 範例：只需要拆解品質閘門
-cp -r decomposition-gate/.claude your-project/
-
-# 範例：只需要人類核准與安全 hook
-cp -r harness/.claude your-project/
-
-# 範例：完整方案
-cp -r integrated-harness/.claude your-project/
-
-chmod +x your-project/.claude/hooks/*.py
-```
-
-詳細設定與核准流程請見各目錄的 `README.md`。
-
-### GitHub Copilot (VS Code)（實驗性，Preview）
-
-兩種模式皆為 copy-in 安裝（無 marketplace／selector），且**互斥、不得同時安裝**。
-
-**`decomposition-gate`**——透過 `PreToolUse` 封鎖寫入向量
-（`create_file`／`multi_replace_string_in_file`／`run_in_terminal`）直到完成拆解：
-
-```bash
-mkdir -p your-project/.github/hooks your-project/.github/guardrail/plan
-cp copilot/plugins/decomposition-gate/hooks/* your-project/.github/hooks/
-cp copilot/plugins/decomposition-gate/plan/decomposition.template.md your-project/.github/guardrail/plan/
-```
-
-**`sensitive-data-guard`**——`PreToolUse` 阻擋明文憑證與個資，`UserPromptSubmit`
-阻擋提示詞個資：
-
-```bash
-mkdir -p your-project/.github/hooks
-cp copilot/plugins/sensitive-data-guard/hooks/* your-project/.github/hooks/
-```
-
-接著在 VS Code 使用者設定加入 `"chat.useCustomAgentHooks": true` 與
-`"chat.hookFilesLocations": { ".github/hooks": true }`，Reload Window。僅 Copilot
-Agent mode 生效；Windows 已實機驗證，macOS／Linux 未驗。
-
-`sensitive-data-guard` 與 Claude／Codex 版有三項**刻意的行為差異**：個資採 deny 而非
-遮罩改寫（`updatedInput` 在 VS Code 未驗，失效會無聲放行未遮罩內容）、個資與憑證都
-掃描 `run_in_terminal`（Claude 版不掃 Bash）、遞迴掃描整個 `tool_input` 而不依賴工具名
-白名單。另有未驗項：`UserPromptSubmit` 的阻擋輸出形狀尚未實機驗證，該道防線在驗證前
-不可宣稱有效。完整說明與限制見各模式 README：
-[`decomposition-gate`](copilot/plugins/decomposition-gate/README.md)、
-[`sensitive-data-guard`](copilot/plugins/sensitive-data-guard/README.md)。
-
 ## 版本與發布
 
 **Git tag `vX.Y.Z` 是本專案唯一的發布座標**，涵蓋三個平台。完整規則見
@@ -361,13 +287,13 @@ Agent mode 生效；Windows 已實機驗證，macOS／Linux 未驗。
 - **只有 Claude 的 plugin 有版號欄位**（`.claude-plugin/plugin.json`），它代表該模式
   自身的行為版本，**不等於** repo 版本；Codex 與 Copilot 的 plugin 格式沒有版號欄位，
   一律以 repo tag 指稱版本。
-- 釘版本：Codex 用 `--ref v0.1.0`；Claude／Copilot 請 clone 指定 tag 後 copy-in。
+- 釘版本：Codex marketplace 可指定發布 tag；選擇 runtime 時則必須使用 Release 提供的完整 commit SHA。Claude／Copilot 可 clone 指定 tag 後 copy-in。
 
 ## 移除 Plugin
 
 ### Claude Code
 
-先移除選定的模式，再移除 marketplace 註冊（`.` 可換成目標專案路徑，
+若使用本機 checkout 的 selector，請在 checkout 根目錄先移除模式，再移除 marketplace 註冊（`.` 可換成目標專案路徑，
 `--scope` 需與安裝時一致）：
 
 ```bash
@@ -382,47 +308,15 @@ claude plugin marketplace remove ai-guardrail-kit
 
 ### Codex
 
-Codex 只安裝一個全域 `ai-guardrail-loader`；模式與版本由 `project`／`local` selector
-或 `user` fallback 決定：
+**只移除某個專案的模式**：使用 `select-codex-mode --remove --scope project <project-dir>`；
+PowerShell manager 則使用 `remove --scope project --project '<project-dir>'`。
+移除後可能回落到 `user` 預設，因此請檢查驗證輸出的有效模式。
 
-```bash
-guardrail_bin="${CODEX_HOME:-$HOME/.codex}/guardrail/bin"
-"$guardrail_bin/select-codex-mode" harness --scope project --ref <40-hex-commit> /path/to/project
-"$guardrail_bin/verify-codex-mode" harness --scope project /path/to/project
-```
+**完整解除安裝必須先移除每個仍在使用的 selector**；以下全域解除安裝工具會替你處理。
+先執行預覽，確認列出的範圍後，再執行有 `--confirm` 的命令。
+`--prune-cache` 為選用項，會清理未引用的 runtime 快取；個人政策與其他 hooks 會保留。
 
-`project`、`local`、`user` selector 分別寫入
-`.codex/guardrail/runtime.json`、`.codex/guardrail/runtime.local.json` 與
-`$CODEX_HOME/guardrail/default-runtime.json`；precedence 為 local > project > user。
-`user` selector 的 `<project-dir>` 可省略，預設使用目前目錄；`project`／`local` selector
-才需要指定要套用設定的專案。
-runtime archive 會先驗證 SHA-256，再安裝到 content-addressed cache，Codex hook 熱路徑
-只使用已驗證 cache，不連網。無 checkout 時使用 marketplace plugin 自帶的
-`hooks/install-codex-guardrail-loader --plugin-root <plugin-directory>`，它會部署
-全域 manager、selector、verifier 與 loader。
-
-若需移除專案模式：
-
-```bash
-guardrail_bin="${CODEX_HOME:-$HOME/.codex}/guardrail/bin"
-"$guardrail_bin/select-codex-mode" --remove --scope project /path/to/project
-```
-
-完整解除安裝必須先移除每個仍在使用的 `project`／`local` selector，以及 `user`
-fallback；只移除其中一個 project selector 不會卸載全域 loader。確認全部 selector
-均已移除後，**仍可存取 plugin 目錄時**執行 loader 的 `--remove`，最後才移除
-marketplace：
-
-較建議使用全域 loader 安裝的單一命令。第一次執行只列出會移除的受管 selector；確認
-範圍後才加上 `--confirm`。`--prune-cache` 是選用項，會一併刪除未引用的 runtime cache。
-
-```bash
-guardrail_bin="${CODEX_HOME:-$HOME/.codex}/guardrail/bin"
-"$guardrail_bin/uninstall-codex-guardrail"
-"$guardrail_bin/uninstall-codex-guardrail" --confirm --prune-cache
-```
-
-Windows PowerShell 可直接呼叫已部署的 Python manager，不需要 Git Bash 或 WSL：
+**Windows PowerShell**：
 
 ```powershell
 $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
@@ -431,45 +325,17 @@ py -3 $manager uninstall
 py -3 $manager uninstall --confirm --prune-cache
 ```
 
-沒有全域 loader 時，才使用下列手動程序：
+**Bash**：
 
 ```bash
-# 針對每個曾設定的專案重複執行；user scope 不需要 project path
-"$guardrail_bin/select-codex-mode" --remove --scope project /path/to/project
-"$guardrail_bin/select-codex-mode" --remove --scope local /path/to/project
-"$guardrail_bin/select-codex-mode" --remove --scope user
-
-# <plugin-directory> 必須先由 codex plugin list --json 查得，且仍保留在本機
-<plugin-directory>/hooks/install-codex-guardrail-loader --plugin-root <plugin-directory> --remove
-codex plugin marketplace remove ai-guardrail-kit
+guardrail_bin="${CODEX_HOME:-$HOME/.codex}/guardrail/bin"
+"$guardrail_bin/uninstall-codex-guardrail"
+"$guardrail_bin/uninstall-codex-guardrail" --confirm --prune-cache
 ```
 
-loader 卸載會先掃描已登錄 selector；若回報仍被 selector 引用，請回到對應專案移除
-selector，**不要**手動刪除 `$CODEX_HOME/guardrail/selector-index.json` 或 `hooks.json`
-來繞過檢查。`--remove` 會移除 loader plugin、受管 hooks 與全域管理工具，但刻意保留
-runtime cache 和個人 orchestration policy；若也要清除未引用 cache，請在卸載 loader
-**前**執行下方的 prune 指令。個人 policy 是否刪除應由使用者自行決定。
-
-清理未引用的 runtime cache 時，先預覽再明確套用：
-
-```bash
-$CODEX_HOME/guardrail/bin/prune-codex-runtime-cache --dry-run --max-age 30
-$CODEX_HOME/guardrail/bin/prune-codex-runtime-cache --apply --max-age 30
-```
-
-若曾執行過全域預設安裝（`install-codex-global-integrated-harness`），
-需另外解除：
-
-```bash
-./scripts/install-codex-global-integrated-harness --remove
-./scripts/verify-codex-global-integrated-harness --no-installed
-```
-
-此指令只移除 user fallback，不卸載仍被 project/local selector 使用的 loader；
-也不影響其他既有全域 hooks；
-既有個人政策檔 `~/.codex/guardrail/orchestration-policy.md` 不會被自動刪除，
-需自行決定是否保留或手動刪除。完整行為見
-[`docs/codex-marketplace.md`](docs/codex-marketplace.md)。
+解除安裝後請開啟新的 Codex thread。若 Loader 遺失、需要手動移除或只想解除全域預設，
+請見 [Codex 完整解除安裝指南](docs/codex-marketplace.md#complete-uninstall)。
+不要手動刪除 `selector-index.json` 或 `hooks.json` 來繞過引用檢查。
 
 ### copy-in（Claude Code／GitHub Copilot）
 
@@ -482,28 +348,6 @@ Claude copy-in 的各模式 README 列出其精確檔案清單與保留項目；
 plugin README 移除對應 `.github/hooks/` 檔案。若 `.github/hooks` 已沒有任何其他自訂
 hook，才可選擇在 VS Code 設定移除 `chat.hookFilesLocations[".github/hooks"]` 或停用
 `chat.useCustomAgentHooks`，然後 Reload Window 並以 `/hooks` 確認不再載入。
-
-### copy-in（複製即用）安裝
-
-若是以 `cp -r .../.claude your-project/` 方式複製安裝（未透過 marketplace），
-移除方式為手動刪除複製進去的檔案與合併過的 hooks 設定：
-
-```bash
-rm -rf your-project/.claude/hooks your-project/.claude/plan
-rm your-project/CLAUDE.md your-project/ORCHESTRATOR.md 2>/dev/null
-```
-
-若 `.claude/settings.json` 是與既有設定手動合併而非整份複製，請手動移除
-其中對應本 kit 的 hooks 區塊，不要整份刪除 `settings.json`。
-
-## 四種模式總覽
-
-| 目錄 | 一句話定位 | 拆解檢查 | 人類核准 | 安全 Hook | 治理政策 |
-| --- | --- | --- | --- | --- | --- |
-| [`decomposition-gate/`](decomposition-gate/) | 只要求先完成任務拆解的低摩擦流程閘門 | 有 | 無 | 無 | 無 |
-| `sensitive-data-guard` plugin | 只檢查明文秘密與個資、維持既有工作流程的資料保護防線 | 無 | 無 | 僅敏感資料 | 無 |
-| [`harness/`](harness/) | 不介入拆解與編排、專注人類核准及危險操作與敏感資料防護的授權安全層 | 無 | 有 | 有 | 無；歷史編排提示稿已淘汰 |
-| [`integrated-harness/`](integrated-harness/) | 整合拆解、資料保護、人類核准與危險操作防線，附精簡治理政策的完整方案 | 有 | strict 模式有 | 有 | 內建授權、外部副作用、驗收、成本與失敗揭露規範 |
 
 ## Claude Code／Codex 完整功能對照
 
@@ -692,7 +536,10 @@ Codex 唯一全域安裝的 loader skill 會引導建立 `.codex/guardrail/plan/
 `python3` 時改用 `python`），綁定拆解文件的 SHA-256，並提供
 `strict`／`standard`／`light` 三種核准模式（由人類在政策檔設定，模型不得修改）。政策檔以
 專案 `.claude/orchestration-policy.md` 優先，專案檔不存在時讀取個人層級
-`~/.claude/orchestration-policy.md`，兩處皆無一律回落 `strict`。
+`~/.claude/orchestration-policy.md`；plugin 安裝時兩處皆無則唯讀改用 plugin 內附範本
+（預設 `strict`，不寫入專案），仍無法讀取時一律回落 `strict`。政策檔的
+`## 計畫前可載入技能 Allowlist` 可讓人類指定的技能在拆解前載入（範本預設列入
+`claude-security:claude-security`），但不構成授權，技能內的操作仍受閘門管制。
 `允許修改範圍` 的反引號路徑後可加同行說明，例如
 ``- `src/app.py` — 主程式``。
 
@@ -792,17 +639,6 @@ plugin 識別名稱以 `/plugin` 介面顯示的 `名稱@marketplace` 為準，�
 ```
 
 修改後須重新啟動 Claude Code session 才會生效。
-
-## 如何選擇
-
-1. 只想強制「先拆解、後實作」的思考紀律 → `decomposition-gate`
-2. 只想加裝秘密與個資檢查，不需要人工核准或編排 → `sensitive-data-guard`
-3. 已有自己的編排規範，只缺人工授權與安全底線 → `harness`
-4. 需要完整方案（拆解品質 ＋ 人類授權 ＋ 安全底線 ＋ 編排規則）→
-   `integrated-harness`
-
-Claude 的三個 copy-in 方案安裝方式見各根目錄的 `README.md`；彼此沒有執行時相依。
-Codex 請使用 marketplace plugin 與 selector，不可沿用 copy-in 步驟。
 
 ## 維護注意事項
 

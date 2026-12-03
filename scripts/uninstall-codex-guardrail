@@ -10,8 +10,24 @@ if [[ ! -f $manager ]]; then
   printf 'codex uninstall: runtime manager is unavailable; install the loader first\n' >&2
   exit 1
 fi
-python_bin=${AI_GUARDRAIL_PYTHON:-python3}
-if ! "$python_bin" -c 'import sys; raise SystemExit(sys.version_info < (3, 9))' >/dev/null 2>&1; then python_bin=python; fi
+python_cmd=()
+if [[ -n ${AI_GUARDRAIL_PYTHON:-} ]]; then
+  if "$AI_GUARDRAIL_PYTHON" -c 'import sys; raise SystemExit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+    python_cmd=("$AI_GUARDRAIL_PYTHON")
+  else
+    printf 'codex uninstall: Python 3.9+ is required (AI_GUARDRAIL_PYTHON=%s)\n' "$AI_GUARDRAIL_PYTHON" >&2
+    exit 1
+  fi
+elif python3 -c 'import sys; raise SystemExit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+  python_cmd=(python3)
+elif python -c 'import sys; raise SystemExit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+  python_cmd=(python)
+elif py -3 -c 'import sys; raise SystemExit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+  python_cmd=(py -3)
+else
+  printf 'codex uninstall: Python 3.9+ is required\n' >&2
+  exit 1
+fi
 export PYTHONUTF8=${PYTHONUTF8:-1}
 
-exec "$python_bin" "$manager" uninstall "$@"
+exec "${python_cmd[@]}" "$manager" uninstall "$@"

@@ -37,4 +37,11 @@ grep -Fxq "$plugin_id" "$AI_GUARDRAIL_TEST_STATE/installed"
 [[ $(<"$AI_GUARDRAIL_TEST_STATE/marketplace.other-fork.url") == https://example.invalid/other-fork.git ]]
 grep -Fxq 'other-plugin@other-fork' "$AI_GUARDRAIL_TEST_STATE/installed"
 
+# 情境 4：codex-runtime-manager.py 內建跨平台 refresh-ref 與 bootstrap 子命令
+python3 "$root/scripts/codex-runtime-manager.py" refresh-ref v0.7.0
+[[ $(<"$AI_GUARDRAIL_TEST_STATE/marketplace.ai-guardrail-kit.ref") == v0.7.0 ]]
+python3 "$root/scripts/codex-runtime-manager.py" bootstrap > "$tmp/bootstrap.out"
+grep -Fq "Bootstrapped $plugin_id" "$tmp/bootstrap.out"
+grep -Fq "<40-hex-commit>" "$tmp/bootstrap.out"
+
 printf 'PASS: refresh-codex-guardrail-ref switches marketplace/plugin/loader ref\n'

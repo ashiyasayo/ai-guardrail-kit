@@ -117,6 +117,7 @@ for relative in (
     "reasoning-protocol.md",
     "reasoning-protocol-subagent.md",
     "hooks/inject_protocol.py",
+    "hooks/decomposition_gate.py",
 ):
     copyin_path = decomposition_copyin / (".claude/" + relative)
     plugin_path = decomposition_plugin / relative

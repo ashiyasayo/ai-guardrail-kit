@@ -30,6 +30,8 @@ grep -Fq 'loader.py' "$CODEX_HOME/hooks.json"
 grep -Eq "AI_GUARDRAIL_LOADER_SLOT(=pretool\.security| = 'pretool\.security')" "$CODEX_HOME/hooks.json"
 grep -Eq "AI_GUARDRAIL_LOADER_SLOT(=session\.start| = 'session\.start')" "$CODEX_HOME/hooks.json"
 [[ -x "$CODEX_HOME/guardrail/bin/prune-codex-runtime-cache" ]]
+[[ -f "$CODEX_HOME/guardrail/bin/select-codex-mode.cmd" ]]
+[[ -f "$CODEX_HOME/guardrail/bin/codex-runtime-manager.cmd" ]]
 
 # marketplace upgrade 必須保留已安裝的 Loader 與其他使用者 plugin。
 codex plugin marketplace upgrade ai-guardrail-kit
@@ -68,4 +70,6 @@ grep -Fxq 'ai-guardrail-loader@ai-guardrail-kit' "$AI_GUARDRAIL_TEST_STATE/insta
 [[ ! -f "$CODEX_HOME/guardrail/default-runtime.json" ]]
 grep -Fq 'keep-unrelated-hook' "$CODEX_HOME/hooks.json"
 ! grep -Fq 'loader.py' "$CODEX_HOME/hooks.json"
+[[ ! -e "$CODEX_HOME/guardrail/bin/select-codex-mode.cmd" ]]
+[[ ! -e "$CODEX_HOME/guardrail/bin/codex-runtime-manager.cmd" ]]
 printf 'PASS: global wrapper and one-click uninstall manage guardrail state only\n'

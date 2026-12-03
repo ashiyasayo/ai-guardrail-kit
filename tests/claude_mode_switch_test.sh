@@ -84,6 +84,12 @@ PY
   grep -Fq 'local' <<<"$output" || fail 'remove did not report changed local scope'
   grep -q 'unrelated@elsewhere' "$AI_GUARDRAIL_CLAUDE_TEST_STATE/project.json" || fail 'unrelated plugin removed'
 
+  reset_state; install harness project; install decomposition-gate local
+  output=$(select_mode --remove --scope local)
+  grep -Fq 'local' <<<"$output" || fail 'scoped remove did not report local scope'
+  [[ $(agk_claude_list_scope local) == '' ]] || fail 'scoped remove left local plugin'
+  [[ $(agk_claude_list_scope project) == 'harness' ]] || fail 'scoped remove deleted project plugin'
+
   reset_state; install harness project
   before=$(managed_state); export FAKE_CLAUDE_FAIL_INSTALL=integrated-harness
   output=$(select_mode integrated-harness 2>&1) && fail 'install failure accepted'

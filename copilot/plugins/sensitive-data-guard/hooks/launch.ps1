@@ -1,4 +1,4 @@
-# Copilot sensitive-data-guard 啟動器（Windows）。
+﻿# Copilot sensitive-data-guard 啟動器（Windows）。
 #
 # 由 .github/hooks 設定以下列形式呼叫（第一參數＝目標腳本，第二參數＝事件名稱）：
 #   powershell -NoProfile -ExecutionPolicy Bypass -Command

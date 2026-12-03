@@ -48,6 +48,11 @@ for policy_name in (
     if "完整照錄 deny 訊息中的可複製命令" not in policy or "placeholder" not in policy:
         failures.append(f"核准命令顯示契約缺失：{policy_name}")
 
+copyin_policy = root / "integrated-harness/.claude/orchestration-policy.md"
+plugin_policy = root / "claude/plugins/integrated-harness/orchestration-policy.md"
+if copyin_policy.read_bytes() != plugin_policy.read_bytes():
+    failures.append("copy-in 與 plugin 不同步：orchestration-policy.md")
+
 if failures:
     print("\n".join(failures), file=sys.stderr)
     raise SystemExit(1)

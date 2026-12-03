@@ -1,4 +1,4 @@
-# Copilot decomposition-gate 啟動器（Windows）。
+﻿# Copilot decomposition-gate 啟動器（Windows）。
 # 由 .github/hooks 設定以 powershell -Command "& '.\.github\hooks\launch.ps1'" 呼叫。
 #
 # 職責：把 VS Code 送來的原始 stdin 位元組原樣交給 python hook，並回傳其 stdout。

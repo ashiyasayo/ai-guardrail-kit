@@ -5,14 +5,21 @@ repo=$(cd "$script_dir/.." && pwd -P)
 # shellcheck source=claude-mode-lib.sh
 source "$script_dir/claude-mode-lib.sh"
 
-usage() { printf 'usage: verify-claude-mode <mode> [project-dir] | --no-managed-mode [project-dir]\n' >&2; exit 2; }
+usage() { printf 'usage: verify-claude-mode <mode> [project-dir] | --no-managed-mode [--scope project|local|user] [project-dir]\n' >&2; exit 2; }
 target=${1:-}; shift || true
-[[ $# -le 1 ]] || usage
+filter_scope=''
 case $target in
   --no-managed-mode) empty=1;;
   decomposition-gate|sensitive-data-guard|harness|integrated-harness) empty=0;;
   *) usage;;
 esac
+if (( empty )) && [[ ${1:-} == --scope ]]; then
+  [[ $# -ge 2 ]] || usage
+  filter_scope=$2
+  agk_claude_validate_scope "$filter_scope" >/dev/null 2>&1 || usage
+  shift 2
+fi
+[[ $# -le 1 ]] || usage
 project=${1:-.}
 [[ -d $project ]] || { printf 'project directory does not exist: %s\n' "$project" >&2; exit 1; }
 project=$(cd "$project" && pwd -P) || exit 1
@@ -41,6 +48,11 @@ parse_status=$?
 [[ $parse_status -eq 0 ]] || { printf 'malformed Claude plugin state\n' >&2; exit 1; }
 effective=$(awk -F '\t' '$3==1 { print $1 }' "$tuples" | sort -u)
 if (( empty )); then
+  if [[ -n $filter_scope ]]; then
+    remaining=$(awk -F '\t' -v s="$filter_scope" '$2==s { print $1 }' "$tuples" | sort -u)
+    [[ -z $remaining ]] || { while IFS= read -r mode; do [[ -n $mode ]] && printf 'managed mode remains (%s): %s\n' "$filter_scope" "$mode" >&2; done <<<"$remaining"; exit 1; }
+    printf 'Verified no managed Claude mode in scope %s.\n' "$filter_scope"; exit 0
+  fi
   [[ -z $effective ]] || { while IFS= read -r mode; do [[ -n $mode ]] && printf 'managed mode remains: %s\n' "$mode" >&2; done <<<"$effective"; exit 1; }
   printf 'Verified no managed Claude mode.\n'; exit 0
 fi

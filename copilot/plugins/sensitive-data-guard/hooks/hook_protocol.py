@@ -30,10 +30,9 @@ _PRE_TOOL_USE_FIELDS = (
     "session_id",
     "tool_input",
     "tool_name",
-    "tool_use_id",
-    "transcript_path",
 )
-_PRE_TOOL_USE_NONEMPTY_STRINGS = ("cwd", "session_id", "tool_name", "tool_use_id")
+_PRE_TOOL_USE_NONEMPTY_STRINGS = ("cwd", "session_id", "tool_name")
+_PRE_TOOL_USE_OPTIONAL_STRINGS = ("tool_use_id", "transcript_path")
 
 # UserPromptSubmit 刻意只要求最小欄位集：僅 `prompt` 經 spike 驗證存在。
 # 若在此比照 PreToolUse 要求 cwd／session_id／transcript_path，而 VS Code 實際
@@ -126,6 +125,9 @@ def load_event(
         _refuse(expected_event, invalid)
     if not isinstance(event.get("tool_input"), dict):
         _refuse(expected_event, invalid)
+    for opt in _PRE_TOOL_USE_OPTIONAL_STRINGS:
+        if opt in event and event[opt] is not None and not isinstance(event[opt], str):
+            _refuse(expected_event, invalid)
     return event
 
 

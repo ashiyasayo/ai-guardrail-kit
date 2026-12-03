@@ -1,10 +1,24 @@
 #!/usr/bin/env bash
 # Scope-aware Claude Code plugin state helpers.
 
-# Windows（Git Bash）環境通常只有 python 而沒有可用的 python3
-#（WindowsApps 的 python3 別名 stub 找得到卻不能執行），故以實際執行 -V 探測後回退
-if ! python3 -V >/dev/null 2>&1 && python -V >/dev/null 2>&1; then
-  python3() { python "$@"; }
+# Windows（Git Bash）環境通常只有 python 或 py launcher 而沒有可用的 python3
+# （WindowsApps 的 python3 別名 stub 找得到卻不能執行），故統一驗證 Python 3.9+ 後建立 python3 包裝函式。
+if [[ -n ${AI_GUARDRAIL_PYTHON:-} ]]; then
+  if "$AI_GUARDRAIL_PYTHON" -c 'import sys; raise SystemExit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+    python3() { "$AI_GUARDRAIL_PYTHON" "$@"; }
+  else
+    printf 'claude mode: Python 3.9+ is required (AI_GUARDRAIL_PYTHON=%s)\n' "$AI_GUARDRAIL_PYTHON" >&2
+    return 1 2>/dev/null || exit 1
+  fi
+elif ! python3 -c 'import sys; raise SystemExit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+  if python -c 'import sys; raise SystemExit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+    python3() { python "$@"; }
+  elif py -3 -c 'import sys; raise SystemExit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+    python3() { py -3 "$@"; }
+  else
+    printf 'claude mode: Python 3.9+ is required\n' >&2
+    return 1 2>/dev/null || exit 1
+  fi
 fi
 # Windows 預設編碼為 cp950，強制 Python 使用 UTF-8 避免中文讀寫失敗
 export PYTHONUTF8=${PYTHONUTF8:-1}

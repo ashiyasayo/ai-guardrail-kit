@@ -17,6 +17,8 @@ for plugin in data['plugins']:
     assert policy == ('AVAILABLE' if name=='ai-guardrail-loader' else 'NOT_AVAILABLE')
     manifest=json.loads((base/'.codex-plugin/plugin.json').read_text())
     assert manifest['name']==name
+    assert 'version' not in manifest, (name, manifest)
+    assert '原生 ask' not in json.dumps(manifest, ensure_ascii=False), (name, manifest)
     if name == 'ai-guardrail-loader':
         # loader 以 $CODEX_HOME/hooks.json 管理 hook；此欄位只能指向單一設定檔。
         assert 'hooks' not in manifest
@@ -32,6 +34,11 @@ for name in ('loader.py','manager.py','select-codex-mode','verify-codex-mode','i
 manifest=json.loads((root/'codex/runtime-manifest.json').read_text())
 assert manifest['schema_version']==2 and set(manifest['modes'])==set(names[1:])
 assert 'commit' not in manifest['release']
+changelog_versions = re.findall(r'^## \[(\d+\.\d+\.\d+)\]', (root/'CHANGELOG.md').read_text(encoding='utf-8'), re.MULTILINE)
+assert changelog_versions, 'CHANGELOG.md missing version heading'
+latest_ref = 'v' + changelog_versions[0]
+assert manifest['release'].get('ref') == latest_ref, (manifest['release'].get('ref'), latest_ref)
+assert manifest['release'].get('runtime_version', '').startswith(latest_ref + '+'), manifest['release'].get('runtime_version')
 for mode, item in manifest['modes'].items():
     assert re.fullmatch(r'[0-9a-f]{64}', item['archive_sha256'])
     assert item['archive_size'] > 0
@@ -59,7 +66,11 @@ assert '完整解除安裝必須先移除每個仍在使用的' in readme
 assert '### copy-in（Claude Code／GitHub Copilot）' in readme
 cli_reference=(root/'CLI_REFERENCE.md').read_text()
 for label, document in (('README', readme), ('CLI_REFERENCE', cli_reference), ('marketplace guide', guide)):
-    assert re.search(r'\$guardrail_bin/select-codex-mode" integrated-harness --scope user --ref <40-hex-commit>\n', document), label
+    if label == 'README':
+        assert re.search(r'\$guardrail_bin/select-codex-mode" integrated-harness --scope user --ref "\$runtime_commit"\n', document), label
+        assert "runtime_commit='<40-hex-commit>'" in document
+    else:
+        assert re.search(r'\$guardrail_bin/select-codex-mode" integrated-harness --scope user --ref <40-hex-commit>\n', document), label
     assert not re.search(r'\$guardrail_bin/select-codex-mode" integrated-harness --scope user --ref <40-hex-commit>\s+/path/to/', document), label
 for plugin in names[1:]:
     base = root/f'codex/plugins/{plugin}'

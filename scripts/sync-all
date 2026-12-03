@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# 統一同步入口：依序呼叫五支既有的共享同步腳本，並同步（或檢查）
+# Claude copy-in 與 marketplace plugin 之間應逐位元組一致的檔案。
+script_dir=$(cd "$(dirname "$0")" && pwd -P)
+repo=${AI_GUARDRAIL_ROOT:-$(cd "$script_dir/.." && pwd -P)}
+mode=write
+
+case ${1:-} in
+  '') ;;
+  --check) mode=check ;;
+  --help|-h)
+    printf 'usage: sync-all [--check]\n'
+    exit 0
+    ;;
+  *)
+    printf 'sync-all: unknown option: %s\n' "$1" >&2
+    exit 2
+    ;;
+esac
+
+sync_scripts=(
+  sync-claude-hook-copies
+  sync-codex-hook-copies
+  sync-codex-loader-copies
+  sync-copilot-hook-copies
+  sync-shared-skills
+)
+
+for helper in "${sync_scripts[@]}"; do
+  AI_GUARDRAIL_ROOT="$repo" bash "$script_dir/$helper" "$@"
+done
+
+sync_pair() {
+  local source="$repo/$1" target="$repo/$2"
+  [[ -f $source && ! -L $source ]] || {
+    printf 'sync-all: invalid source: %s\n' "$1" >&2
+    return 1
+  }
+  [[ ! -e $target || ! -L $target ]] || {
+    printf 'sync-all: refusing symlink target: %s\n' "$2" >&2
+    return 1
+  }
+  if [[ -f $target ]] && cmp -s "$source" "$target"; then
+    return 0
+  fi
+  if [[ $mode == check ]]; then
+    printf 'Out of sync: %s != %s\n' "$1" "$2" >&2
+    return 1
+  fi
+  cp -p "$source" "$target"
+  printf 'Synced %s\n' "$2"
+}
+
+CLAUDE_PAIRS=(
+  "decomposition-gate/.claude/reasoning-protocol.md|claude/plugins/decomposition-gate/reasoning-protocol.md"
+  "decomposition-gate/.claude/reasoning-protocol-subagent.md|claude/plugins/decomposition-gate/reasoning-protocol-subagent.md"
+  "decomposition-gate/.claude/hooks/inject_protocol.py|claude/plugins/decomposition-gate/hooks/inject_protocol.py"
+  "decomposition-gate/.claude/hooks/decomposition_gate.py|claude/plugins/decomposition-gate/hooks/decomposition_gate.py"
+  "harness/.claude/hooks/guard.py|claude/plugins/harness/hooks/guard.py"
+  "harness/.claude/hooks/plan_gate.py|claude/plugins/harness/hooks/plan_gate.py"
+  "harness/.claude/hooks/block_secrets.py|claude/plugins/harness/hooks/block_secrets.py"
+  "harness/.claude/hooks/block_dangerous_commands.py|claude/plugins/harness/hooks/block_dangerous_commands.py"
+  "integrated-harness/.claude/hooks/guard.py|claude/plugins/integrated-harness/hooks/guard.py"
+  "integrated-harness/.claude/hooks/plan_gate.py|claude/plugins/integrated-harness/hooks/plan_gate.py"
+  "integrated-harness/.claude/hooks/block_secrets.py|claude/plugins/integrated-harness/hooks/block_secrets.py"
+  "integrated-harness/.claude/hooks/block_dangerous_commands.py|claude/plugins/integrated-harness/hooks/block_dangerous_commands.py"
+  "integrated-harness/.claude/hooks/approve_plan.py|claude/plugins/integrated-harness/hooks/approve_plan.py"
+  "integrated-harness/.claude/hooks/inject_protocol.py|claude/plugins/integrated-harness/hooks/inject_protocol.py"
+  "integrated-harness/.claude/orchestration-policy.md|claude/plugins/integrated-harness/orchestration-policy.md"
+  "integrated-harness/ORCHESTRATOR.md|claude/plugins/integrated-harness/ORCHESTRATOR.md"
+  "integrated-harness/.claude/reasoning-protocol.md|claude/plugins/integrated-harness/reasoning-protocol.md"
+  "integrated-harness/.claude/reasoning-protocol-subagent.md|claude/plugins/integrated-harness/reasoning-protocol-subagent.md"
+)
+
+for pair in "${CLAUDE_PAIRS[@]}"; do
+  sync_pair "${pair%%|*}" "${pair#*|}"
+done

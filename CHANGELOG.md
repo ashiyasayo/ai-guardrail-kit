@@ -8,6 +8,86 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-11-27
+
+### Added
+
+- Claude `integrated-harness`（plugin `0.9.4` → `0.9.5`，含 copy-in）政策檔新增
+  `## 計畫前可載入技能 Allowlist`：人類列出的技能可在拆解文件建立前載入，範本預設列入
+  `claude-security:claude-security`。修正啟用 integrated-harness 後無法載入 Claude Security
+  技能的問題。清單只解除載入，技能內的操作仍受計畫、核准與 strict allowlist 管制；區段
+  不存在時行為不變。
+- 根層回歸測試納入原本孤立的模式內測試（`tests/claude_decomposition_gate_smoke_test.sh`、
+  `tests/claude_integrated_orchestration_test.sh`、`tests/claude_integrated_smoke_test.sh`）
+  與 Windows PowerShell 5.1 啟動器驗證（`tests/copilot_launcher_encoding_test.sh`），
+  並在 `.github/workflows/ci.yml` 新增 `windows-smoke` job（同時移除重複的 Copilot
+  smoke 步驟）。
+
+### Changed
+
+- Claude `integrated-harness` plugin 版在專案與個人層級都沒有政策檔時，改為唯讀讀取
+  plugin 內附範本（仍為 `strict`），因此範本 allowlist 內的測試與建置入口可進入計畫流程；
+  原本會封鎖所有一般 Bash。不會在專案寫入政策檔。內附範本同樣只能由人類修改。
+
+- 修正安全檢核回歸與繞過缺口：
+  - `AGK-001` 危險命令（Claude `harness` `0.7.3` → `0.7.4`、`integrated-harness` copy-in
+    與 plugin、Codex `shared/codex/security_checks.py`）：循環剝除 `sudo`/`env`/`command`
+    （保留 `command -v`/`-V` 唯讀查詢）/`nohup`/`timeout` 等 wrapper、支援 `bash -lc`/`-ec`
+    等合併內嵌旗標與 `curl | sudo -E bash` 管線，並強化 `integrated-harness` 命令替換
+    （`$(...)` 巢狀括號與反引號）檢查。
+  - `AGK-002` 憑證檢核（Claude `sensitive-data-guard` `0.2.0` → `0.2.1`、`harness`、
+    `integrated-harness`、Codex `security_checks.py`、Copilot `block_secrets.py`）：將
+    `pattern.search` 改為 `finditer`，防止同行前方的佔位符掩護後方真實憑證；補齊 Bash
+    未加引號指派的前後綴變數名稱（如 `export DB_PASSWORD=...`、`API_KEY_PROD=...`）。
+  - `decomposition-gate`（Claude `0.3.1` → `0.3.2`、Copilot）：以真實路徑比對取代子字串
+    `in` 豁免繞過，Claude 版另補齊 `NotebookEdit` `notebook_path` 檢查與 `JSONDecodeError`
+    `exit 2` fail-closed，並納入 `tests/claude_marketplace_test.sh` 逐位元組守護。
+  - `plan_gate.py`：Claude `harness` 補上換行／萬用字元檢查（`\n\r*?[]`）並拒絕未來時間戳
+    `.plan_approved`；Codex `integrated-harness` 於 `standard`/`light` 模式補強 `Bash` 寫入
+    `.codex/guardrail/` 管理目錄之攔截。
+- 修正 Copilot 兩模式 Windows 啟動器 `launch.ps1` 的 UTF-8 BOM 編碼（已通過 Windows
+  PowerShell 5.1／CP950 隔離測試）；同步更新 `README.md` 與 Copilot 模式 README 的相容性
+  警告文字，保留新版 Copilot harness 契約與 VS Code 端對端／macOS／Linux 尚未實機驗證之限制。
+- 同步 `integrated-harness/.claude/orchestration-policy.md` 與 plugin 副本並加入逐位元組一致性
+  檢查；清理 `scripts/codex-runtime-manager.py` 重複函式、移除過時未使用的
+  `scripts/codex-mode-lib.sh`，並為 `scripts/build-codex-runtime-archives.py` 加入 `--ref`
+  更新 `codex/runtime-manifest.json` 版本座標與新鮮度測試斷言。
+- P1 邊界加固與管理入口一致化：
+  - `shared/codex/pii_guard.py` 改經 `shared/codex/hook_protocol.py` `validate_event()`
+    做完整 PreToolUse schema 驗證（fail-closed）；`codex/plugins/integrated-harness/hooks/plan_gate.py`
+    的 `UNSAFE` 樣式補齊 `tee`/`xargs`/`find` 參數以與 `harness` 對齊。
+  - `shared/claude/redact_sensitive_info.py` 改以逐項處理 `MultiEdit.edits`（消除 `\x00`
+    分隔符碰撞風險），並與 `block_pii_prompt.py` 修正錯誤日誌文字為「保守攔截」；
+    `integrated-harness` `approve_plan.py` 改為原子寫入並於 `plan_gate.py`（含 `harness`）
+    加入 `.plan_approved` / `decomposition.md` 符號連結檢查。
+  - 清理 5 份 `codex/plugins/*/.codex-plugin/plugin.json`：移除不符 `VERSIONING.md` 的過時
+    `version` 欄位與過時 `Codex 原生 ask` 描述，並更正 `ai-guardrail-loader` 技能數量描述。
+  - 統一 `scripts/claude-mode-lib.sh` 與 7 個 Codex Bash wrapper 的 Python 3.9+ 探測
+    （嚴格遵守 `AI_GUARDRAIL_PYTHON`、依序探測 `python3`/`python`/`py -3`）；修正
+    `select-claude-mode --remove --scope <scope>` 僅移除指定 scope 並對齊 `README.md` 與
+    `docs/claude-marketplace.md` 說明。
+- P2 偵測精度、跨平台 DX、統一同步與文件清理：
+  - 危險命令（Claude `harness`/`integrated-harness`、Codex `security_checks.py`）：正規化
+    Windows `\` 路徑與 `.exe`/`.cmd`/`.bat` 副檔名、新增 `Remove-Item`/`rd /s`/`del /s`/
+    `cmd /c` 偵測、補齊 `base64 -d | sh` 與 `echo`/`printf | bash|sh` 管線、新增
+    `git push origin :main` 保護分支刪除與省略 refspec 強推攔截、對齊 `--git-dir`/
+    `--work-tree` 旗標跳過，並將 Codex 命令替換改為尊重單引號與巢狀括號的掃描器。
+  - 憑證與三平台個資（`shared/{claude,codex,copilot}/pii_patterns.py`）：新增多行 YAML
+    block scalar 憑證規則；台灣身分證加入官方加權檢核碼驗證並支援小寫與新式外來人口
+    統一證號 `[A-Za-z][1289]\d{8}`；手機新增 `+886` 遮罩與識別；台灣地址新增 `之\d號`、
+    鄉村 `村/里/鄰` 與全形數字支援。
+  - 閘門、Context 與 Copilot 適配：Codex `integrated-harness/hooks/plan_gate.py` 補齊
+    `bundled_policy_path()` 回退保護與 `strict` 模式 `git add`/`commit` 細粒度規則；Claude
+    marketplace `inject_protocol.py` 在注入 `ORCHESTRATOR.md` 時精簡重複提醒；Copilot
+    `shared/copilot/hook_protocol.py` 將 `tool_use_id`/`transcript_path` 改為選填並於
+    `decomposition_gate.py` 納入新版 `Write`/`Edit`/`MultiEdit`/`Bash` 工具名。
+  - Codex Loader 與維護工具：`LOADER_VERSION` 升至 `1.1.0`、在 `$CODEX_HOME/guardrail/bin/`
+    部署 Windows `.cmd` shims、於 `codex-runtime-manager.py` 新增跨平台 `refresh-ref` 與
+    `bootstrap` 子命令；新增 `scripts/sync-all` 與 `tests/sync_all_test.sh` 統一守護全部
+    副本；更新 `harness/README.md`、標記 `harness/fable-orchestrator-prompt.md` EOL、新增
+    `docs/superpowers/README.md` 歷史歸檔索引，並於 `integrated-harness/tests/smoke_test.sh`
+    補上 `v0.16.0` skill allowlist 測試。
+
 ## [0.15.1] - 2026-11-13
 
 ### Changed

@@ -74,5 +74,10 @@ for base in (
     assert proc.returncode == 0, (hook, proc.stdout, proc.stderr)
     assert output is None, output
 
+    bad_proc = subprocess.run(
+        [sys.executable, str(hook)], input="{bad", text=True, capture_output=True,
+    )
+    assert bad_proc.returncode == 2 and "保守攔截" in bad_proc.stderr and "保守放行" not in bad_proc.stderr, bad_proc
+
 print("PASS: block_pii_prompt 行為符合預期")
 PY
