@@ -8,7 +8,7 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
-## [0.16.0] - 2026-11-27
+## [0.16.0] - 2026-12-03
 
 ### Added
 
@@ -84,9 +84,8 @@ All notable changes to this project are documented in this file.
   - Codex Loader 與維護工具：`LOADER_VERSION` 升至 `1.1.0`、在 `$CODEX_HOME/guardrail/bin/`
     部署 Windows `.cmd` shims、於 `codex-runtime-manager.py` 新增跨平台 `refresh-ref` 與
     `bootstrap` 子命令；新增 `scripts/sync-all` 與 `tests/sync_all_test.sh` 統一守護全部
-    副本；更新 `harness/README.md`、標記 `harness/fable-orchestrator-prompt.md` EOL、新增
-    `docs/superpowers/README.md` 歷史歸檔索引，並於 `integrated-harness/tests/smoke_test.sh`
-    補上 `v0.16.0` skill allowlist 測試。
+    副本；更新 `harness/README.md`、標記 `harness/fable-orchestrator-prompt.md` EOL，並於
+    `integrated-harness/tests/smoke_test.sh` 補上 `v0.16.0` skill allowlist 測試。
 
 ## [0.15.1] - 2026-11-13
 
