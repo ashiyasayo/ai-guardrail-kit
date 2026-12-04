@@ -19,7 +19,7 @@ SECRET_PATTERNS = (
     ("Slack Token", re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}")),
     ("JWT", re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}")),
     ("Cloudflare API Token", re.compile(r"(?i)cloudflare[_-]?(?:api[_-]?)?token['\"]?\s*[:=]\s*['\"]([A-Za-z0-9_-]{30,})['\"]")),
-    ("一般憑證指派", re.compile(r"(?i)\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|connection[_-]?string)\b\s*[:=]\s*['\"]([^'\"\s]{8,})['\"]")),
+    ("一般憑證指派", re.compile(r"(?i)\b(?:[A-Za-z0-9]+[_-])*(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|connection[_-]?string)(?:[_-][A-Za-z0-9]+)*\b\s*[:=]\s*['\"]([^'\"\s]{8,})['\"]")),
     # 連線字串中無空白的密碼欄位指派（形如 Server=db 之後緊接的密碼欄位）。
     # 刻意要求 = 前後無空白，避免誤中程式碼中以環境變數取值的指派寫法。
     ("MSSQL/MySQL 連線字串含密碼", re.compile(r"(?i)\b(?:Password|Pwd)=([^;'\"\s]{6,})(?=[;'\"\s]|$)")),
@@ -49,6 +49,10 @@ REFERENCE_VALUE_PREFIXES = (
     "os.environ", "process.env", "getenv", "system.getenv",
     "environment.", "config.", "env.", "settings.", "vault.",
 )
+MULTILINE_YAML_SECRET_PATTERN = re.compile(
+    r"(?im)^\s*(?:[A-Za-z0-9]+[_-])*(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token"
+    r"|auth[_-]?token|client[_-]?secret)\s*:\s*[|>][-+]?\s*\r?\n[ \t]+([^\s#]{8,})"
+)
 
 
 def looks_like_secret_literal(value: str) -> bool:
@@ -71,18 +75,19 @@ def find_secret(content: str) -> Optional[Tuple[str, str]]:
     """回傳第一個命中的（規則名稱, 命中行內容），未命中回傳 None。"""
     for line in content.splitlines():
         for rule_name, pattern in SECRET_PATTERNS:
-            hit = pattern.search(line)
-            if not hit:
-                continue
-            # 佔位符判斷只看擷取出的憑證值本身（有擷取群組時），避免任意
-            # 子字串（如真實密碼後綴 "EXAMPLE"）就讓整條規則豁免。
-            value = hit.group(1) if hit.lastindex else hit.group(0)
-            if not PLACEHOLDER_PATTERN.fullmatch(value):
-                return rule_name, line.strip()
+            for hit in pattern.finditer(line):
+                # 佔位符判斷只看擷取出的憑證值本身（有擷取群組時），避免任意
+                # 子字串（如真實密碼後綴 "EXAMPLE"）就讓整條規則豁免。
+                value = hit.group(1) if hit.lastindex else hit.group(0)
+                if not PLACEHOLDER_PATTERN.fullmatch(value):
+                    return rule_name, line.strip()
         # 未加引號的憑證字面值（涵蓋引號規則抓不到的 .env／YAML 寫法）
         for hit in UNQUOTED_ASSIGNMENT_PATTERN.finditer(line):
             if looks_like_secret_literal(hit.group(1)):
                 return "未加引號的憑證指派", line.strip()
+    for hit in MULTILINE_YAML_SECRET_PATTERN.finditer(content):
+        if looks_like_secret_literal(hit.group(1)):
+            return "多行 YAML 憑證指派", hit.group(0).strip()
     return None
 
 

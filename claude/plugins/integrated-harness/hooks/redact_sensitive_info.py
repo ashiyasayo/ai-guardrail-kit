@@ -49,34 +49,6 @@ def redact(content: str) -> tuple[str, list[str]]:
     return content, hit_kinds
 
 
-def extract_content(tool_name: str, tool_input: dict) -> Optional[str]:
-    if tool_name in SINGLE_TEXT_FIELDS:
-        value = tool_input.get(SINGLE_TEXT_FIELDS[tool_name])
-        return value if isinstance(value, str) else None
-    if tool_name == "MultiEdit":
-        edits = tool_input.get("edits")
-        if isinstance(edits, list) and edits and all(
-            isinstance(e, dict) and isinstance(e.get("new_string"), str) for e in edits
-        ):
-            return "\x00".join(e["new_string"] for e in edits)
-    return None
-
-
-def build_updated_input(tool_name: str, tool_input: dict, redacted_content: str) -> dict:
-    updated = dict(tool_input)
-    if tool_name in SINGLE_TEXT_FIELDS:
-        updated[SINGLE_TEXT_FIELDS[tool_name]] = redacted_content
-        return updated
-    if tool_name == "MultiEdit":
-        parts = redacted_content.split("\x00")
-        updated["edits"] = [
-            {**edit, "new_string": part}
-            for edit, part in zip(tool_input.get("edits", []), parts)
-        ]
-        return updated
-    return updated
-
-
 def check(data: dict) -> Optional[dict]:
     """回傳 hookSpecificOutput 物件（allow + updatedInput）；None 表示無需改寫。
     供 guard.py 匯入，不做任何 I/O。"""
@@ -86,13 +58,36 @@ def check(data: dict) -> Optional[dict]:
     tool_input = data.get("tool_input", {})
     if not isinstance(tool_name, str) or not isinstance(tool_input, dict):
         return None
-    content = extract_content(tool_name, tool_input)
-    if content is None:
+
+    hit_kinds: list[str] = []
+    if tool_name in SINGLE_TEXT_FIELDS:
+        field = SINGLE_TEXT_FIELDS[tool_name]
+        value = tool_input.get(field)
+        if not isinstance(value, str):
+            return None
+        redacted_value, hit_kinds = redact(value)
+        if not hit_kinds:
+            return None
+        updated_input = {**tool_input, field: redacted_value}
+    elif tool_name == "MultiEdit":
+        edits = tool_input.get("edits")
+        if not isinstance(edits, list) or not edits or not all(
+            isinstance(e, dict) and isinstance(e.get("new_string"), str) for e in edits
+        ):
+            return None
+        new_edits = []
+        for edit in edits:
+            redacted_str, item_kinds = redact(edit["new_string"])
+            for kind in item_kinds:
+                if kind not in hit_kinds:
+                    hit_kinds.append(kind)
+            new_edits.append({**edit, "new_string": redacted_str})
+        if not hit_kinds:
+            return None
+        updated_input = {**tool_input, "edits": new_edits}
+    else:
         return None
-    redacted_content, hit_kinds = redact(content)
-    if not hit_kinds:
-        return None
-    updated_input = build_updated_input(tool_name, tool_input, redacted_content)
+
     kinds_text = "、".join(hit_kinds)
     return {
         "hookEventName": "PreToolUse",
@@ -109,7 +104,7 @@ def main() -> None:
     try:
         data = json.load(sys.stdin)
     except (json.JSONDecodeError, ValueError):
-        print("redact_sensitive_info: 無法解析 hook 輸入，保守放行不改寫。", file=sys.stderr)
+        print("redact_sensitive_info: 無法解析 hook 輸入，保守攔截。", file=sys.stderr)
         sys.exit(2)
     output = check(data)
     if output is not None:

@@ -12,7 +12,11 @@ POLICY = ".codex/guardrail/orchestration-policy.md"
 MARKERS = ("## 已知資訊", "## 缺少的資訊", "【假設】")
 MODE = re.compile(r"^\s*-\s+Approval Mode[：:]\s*(strict|standard|light)\s*$", re.MULTILINE)
 PATCH_PATH = re.compile(r"^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$", re.MULTILINE)
-UNSAFE = re.compile(r"[;&|><`\n\r*?\[\]]|\$\(")
+UNSAFE = re.compile(
+    r"[;&|><`\n\r*?\[\]]|\$\(|\btee\b|\bxargs\b|"
+    r"-(?:delete|exec|execdir|ok|okdir|fprint|fprintf|fls)\b"
+)
+GUARDRAIL_DIR_PATTERN = re.compile(r"(?:^|[/\\\s'\"=:])\.codex[/\\]guardrail(?![A-Za-z0-9_-])")
 READ_ONLY_COMMANDS = {
     "ls", "cat", "head", "tail", "grep", "rg", "pwd", "which",
     "file", "wc", "diff", "stat", "du", "ps", "printenv",
@@ -71,12 +75,21 @@ def personal_policy_path():
     home = os.environ.get("HOME")
     return (Path(home) if home else Path.home()) / ".codex/guardrail/orchestration-policy.md"
 
+def bundled_policy_path():
+    """與 plugin／runtime archive 同捆的唯讀預設政策範本。"""
+    return Path(__file__).resolve().parents[1] / "orchestration-policy.md"
+
+
 def resolve_policy_path(root):
-    """Project policy wins; an unreadable project policy must not fall back."""
+    """Project policy wins; an unreadable project policy must not fall back.
+    Note: Claude-specific PRE_PLAN_SAFE_TOOLS and pre-plan skill allowlist are
+    intentionally omitted here because Codex PreToolUse only dispatches Bash/apply_patch."""
     project_policy = root / POLICY
     if project_policy.exists(): return project_policy
     personal = personal_policy_path()
     if personal.is_file(): return personal
+    bundled = bundled_policy_path()
+    if bundled.is_file(): return bundled
     return project_policy
 
 def policy(root):
@@ -132,6 +145,65 @@ def patch_targets(data, root):
         targets.append(target)
     return targets
 
+def strict_git_write_tokens(cmd):
+    if not isinstance(cmd, str) or UNSAFE.search(cmd):
+        return None
+    try:
+        tokens = shlex.split(cmd)
+    except ValueError:
+        return None
+    if len(tokens) >= 2 and tokens[0] == "git" and tokens[1] in {"add", "commit"}:
+        return tokens
+    return None
+
+
+def check_git_write(tokens, root, allowed):
+    args = tokens[2:]
+    if tokens[1] == "commit":
+        has_message = False
+        index = 0
+        while index < len(args):
+            arg = args[index]
+            if arg in {"-m", "--message"}:
+                if index + 1 >= len(args):
+                    return f"git 規則：{arg} 缺少訊息內容。"
+                has_message = True
+                index += 2
+                continue
+            if arg.startswith("--message="):
+                has_message = True
+                index += 1
+                continue
+            return f"git 規則：git commit 只允許 -m／--message，不得使用 {arg}。"
+        if not has_message:
+            return "git 規則：git commit 至少需要一個 -m 訊息。"
+        return ""
+
+    paths = []
+    for index, arg in enumerate(args):
+        if arg == "--":
+            paths.extend(args[index + 1:])
+            break
+        if arg.startswith("-"):
+            return f"git 規則：git add 不得使用選項 {arg}；只能列出允許修改範圍內的路徑。"
+        paths.append(arg)
+    if not paths:
+        return "git 規則：git add 至少需要一個路徑。"
+    for raw in paths:
+        if not raw or raw.startswith(":") or Path(raw).is_absolute():
+            return f"git 規則：git add 只接受專案內的相對路徑：{raw or '<空白>'}。"
+        target = (root / raw).resolve()
+        try:
+            target.relative_to(root)
+        except ValueError:
+            return f"git 規則：git add 路徑逸出專案：{raw}。"
+        if GUARDRAIL_DIR_PATTERN.search(raw):
+            return f"git 規則：git add 不得觸碰受保護管理路徑：{raw}。"
+        if not in_scope(target, allowed):
+            return f"git 規則：git add 路徑不在計畫允許修改範圍：{raw}。"
+    return ""
+
+
 def strict_command(cmd, allowlist, root):
     if not isinstance(cmd, str) or UNSAFE.search(cmd): return False
     try: tokens = shlex.split(cmd)
@@ -178,14 +250,24 @@ def main():
     allowed = [] if mode == "light" else scopes(text, root)
     if tool == "apply_patch":
         targets = patch_targets(data, root)
-        if any(target in {(root / PLAN).resolve(), (root / POLICY).resolve()} for target in targets):
+        protected = {(root / PLAN).resolve(), (root / POLICY).resolve(), bundled_policy_path().resolve()}
+        if any(target in protected for target in targets):
             deny("計畫與政策檔不得由 integrated harness 修改。")
         if mode != "light" and any(not in_scope(target, allowed) for target in targets):
             deny("計畫閘門：目標不在計畫允許修改範圍。")
     elif tool == "Bash":
         cmd = data.get("command")
         if not isinstance(cmd, str): deny("Malformed Bash command payload.")
-        if mode == "strict" and not strict_command(cmd, allowlist, root): deny("strict 模式禁止非 allowlist 指令。")
+        if GUARDRAIL_DIR_PATTERN.search(cmd):
+            deny("計畫閘門：禁止透過 Bash 修改 .codex/guardrail/ 下的計畫、政策或設定檔。")
+        if mode == "strict":
+            if not strict_command(cmd, allowlist, root):
+                deny("strict 模式禁止非 allowlist 指令。")
+            git_tokens = strict_git_write_tokens(cmd)
+            if git_tokens is not None:
+                git_err = check_git_write(git_tokens, root, allowed)
+                if git_err:
+                    deny(git_err)
     else:
         deny("Unknown tool is not proven read-only.")
     # standard 保留拆解與範圍；light 只保留基本拆解。兩者皆免人工操作收據。

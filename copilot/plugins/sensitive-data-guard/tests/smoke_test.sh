@@ -202,6 +202,17 @@ out=$(printf '{"hook_event_name":"UserPromptSubmit","session_id":"s"}' | python3
 check_contains "缺 prompt 被擋" "$BAD_INPUT" "$out"
 check_contains "缺欄位事件名正確" "$EVENT_PROMPT" "$out"
 
+echo "情境 26：同一行先出現佔位符 EXAMPLE 後出現真實憑證仍應阻擋（AGK-002）"
+SAME_LINE_PART1="pass""word=\\\"EXAMPLE\\\""
+SAME_LINE_PART2="real_""pwd=\\\"ActualSecret123\\\""
+out=$(evt_pre "create_file" "{\"filePath\":\"cfg.py\",\"content\":\"$SAME_LINE_PART1 $SAME_LINE_PART2\"}" | python3 "$PRE_HOOK")
+check_contains "同行佔位符不掩護真實憑證" "$SECRET_HIT" "$out"
+
+echo "情境 27：多行 YAML block scalar 憑證與省略選填欄位的新版 PreToolUse 應阻擋"
+YAML_KEY="db_""password"
+out=$(printf '{"hook_event_name":"PreToolUse","session_id":"s","tool_name":"Write","tool_input":{"file_path":"cfg.yaml","content":"%s: |\\n  SuperSecret123\\n"},"cwd":"%s"}' "$YAML_KEY" "$CWD_JSON" | python3 "$PRE_HOOK")
+check_contains "多行 YAML 與新版欄位被擋" "$SECRET_HIT" "$out"
+
 echo
 echo "結果：$pass 通過，$fail 失敗"
 [ "$fail" -eq 0 ]

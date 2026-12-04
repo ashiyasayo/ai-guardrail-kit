@@ -15,7 +15,7 @@ PATTERNS = (
         r"(?i)cloudflare[_-]?(?:api[_-]?)?token['\"]?\s*[:=]\s*['\"]([A-Za-z0-9_-]{30,})['\"]"
     ), 1),
     ("一般憑證指派", re.compile(
-        r"(?i)\b(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|connection[_-]?string)\b"
+        r"(?i)\b(?:[A-Za-z0-9]+[_-])*(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|connection[_-]?string)(?:[_-][A-Za-z0-9]+)*\b"
         r"\s*[:=]\s*['\"]([^'\"\s]{8,})['\"]"
     ), 2),
     # 刻意要求 = 前後無空白（連線字串慣例），避免誤中 `password = os.environ[...]`
@@ -25,24 +25,28 @@ PLACEHOLDER = re.compile(
     r"(?i)(YOUR_[A-Za-z0-9_]*|CHANGE_?ME|PLACEHOLDER|EXAMPLE|<[^>]+>|%\([^)]+\)s|\{\{[^}]+}}|REPLACE_ME|xxx+|\*{3,})"
 )
 BASH_PARAMETER_FALLBACK_ASSIGNMENT = re.compile(
-    r"(?i)\b(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|connection[_-]?string)\b"
+    r"(?i)\b(?:[A-Za-z0-9]+[_-])*(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|connection[_-]?string)(?:[_-][A-Za-z0-9]+)*\b"
     r"\s*=\s*\"?\$\{[A-Za-z_][A-Za-z0-9_]*:[-=]([^}]*)}"
 )
 BASH_UNQUOTED_ASSIGNMENT = re.compile(
-    r"(?i)\b(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|connection[_-]?string)\b"
+    r"(?i)\b(?:[A-Za-z0-9]+[_-])*(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|connection[_-]?string)(?:[_-][A-Za-z0-9]+)*\b"
     r"\s*=\s*(?!['\"])([^\s;&|]{8,})"
 )
 BASH_ENV_REFERENCE = re.compile(r"\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*})\Z")
 
 # 未加引號的憑證字面值（.env／YAML／設定檔），涵蓋引號規則與 Bash 專用規則抓不到的
-# Write／Edit／NotebookEdit 內容。鍵名可帶底線／連字號前綴（DB_PASSWORD、MY_API_KEY）。
+# Write／Edit／NotebookEdit／Bash 內容。鍵名可帶底線／連字號前後綴（DB_PASSWORD、API_KEY_PROD）。
 UNQUOTED_ASSIGNMENT = re.compile(
     r"(?i)(?:[A-Za-z0-9]+[_-])*(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token"
-    r"|auth[_-]?token|client[_-]?secret|token)\s*[:=]\s*([^\s'\"`;&|#]{8,})"
+    r"|auth[_-]?token|client[_-]?secret|token)(?:[_-][A-Za-z0-9]+)*\s*[:=]\s*([^\s'\"`;&|#]{8,})"
 )
 REFERENCE_VALUE_PREFIXES = (
     "os.environ", "process.env", "getenv", "system.getenv",
     "environment.", "config.", "env.", "settings.", "vault.",
+)
+MULTILINE_YAML_SECRET = re.compile(
+    r"(?im)^\s*(?:[A-Za-z0-9]+[_-])*(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token"
+    r"|auth[_-]?token|client[_-]?secret)\s*:\s*[|>][-+]?\s*\r?\n[ \t]+([^\s#]{8,})"
 )
 
 
@@ -131,12 +135,14 @@ def check(data: dict) -> Optional[str]:
                     continue
                 if value_group is None or not safe_assignment_value(hit.group(value_group)):
                     return deny_reason(kind)
-        if tool_name != "Bash":
-            # Bash 已有專用的未加引號規則（含 ${VAR:-default} 處理）；
-            # 其餘寫入工具（Write／Edit／MultiEdit／NotebookEdit）在此補上。
-            for hit in UNQUOTED_ASSIGNMENT.finditer(line):
-                if looks_like_secret_literal(hit.group(1)):
-                    return deny_reason("未加引號的憑證指派")
+        for hit in UNQUOTED_ASSIGNMENT.finditer(line):
+            if any(
+                hit.start() >= start and hit.end() <= end
+                for start, end in safe_fallback_spans
+            ):
+                continue
+            if looks_like_secret_literal(hit.group(1)):
+                return deny_reason("未加引號的憑證指派")
         if tool_name == "Bash":
             for hit in BASH_UNQUOTED_ASSIGNMENT.finditer(line):
                 if any(
@@ -146,6 +152,9 @@ def check(data: dict) -> Optional[str]:
                     continue
                 if not safe_assignment_value(hit.group(2)):
                     return deny_reason("一般憑證指派")
+    for hit in MULTILINE_YAML_SECRET.finditer(content):
+        if looks_like_secret_literal(hit.group(1)):
+            return deny_reason("多行 YAML 憑證指派")
     return None
 
 

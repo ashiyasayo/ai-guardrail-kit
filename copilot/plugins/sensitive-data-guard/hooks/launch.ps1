@@ -1,4 +1,4 @@
-# Copilot sensitive-data-guard 啟動器（Windows）。
+﻿# Copilot sensitive-data-guard 啟動器（Windows）。
 #
 # 由 .github/hooks 設定以下列形式呼叫（第一參數＝目標腳本，第二參數＝事件名稱）：
 #   powershell -NoProfile -ExecutionPolicy Bypass -Command
@@ -22,6 +22,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# 避免系統代碼頁為 65001（UTF-8）時，.NET Process.StandardInput 繼承含 BOM 的 UTF8Encoding
+# 而在寫入子程序 stdin 時前置 \xef\xbb\xbf，導致 Python json.loads 失敗。
+try { [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false) } catch {}
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 
 # 錯誤輸出用的事件名稱先行淨化：形狀必須與事件相符，對 UserPromptSubmit 輸出

@@ -13,6 +13,7 @@ WRITE_INTENT_PATTERNS 刻意保持精簡，只涵蓋明確的檔案變更指令�
 import json
 import os
 import re
+import shlex
 import sys
 
 # 拆解產出物的相對路徑（相對於專案根目錄）
@@ -68,6 +69,32 @@ def emit_decision(decision: str, reason: str) -> None:
     sys.exit(0)
 
 
+def extract_tool_target_path(tool_input: dict) -> str:
+    """從 Write/Edit/MultiEdit/NotebookEdit 工具輸入取得目標檔案路徑。"""
+    if not isinstance(tool_input, dict):
+        return ""
+    for key in ("file_path", "notebook_path"):
+        value = tool_input.get(key)
+        if isinstance(value, str):
+            return value
+    return ""
+
+
+def resolve_under_project(project_dir: str, raw_path: str) -> str:
+    """將專案相對路徑或絕對路徑正規化為真實絕對路徑。"""
+    root_real = os.path.realpath(project_dir)
+    candidate = raw_path if os.path.isabs(raw_path) else os.path.join(root_real, raw_path)
+    return os.path.realpath(candidate)
+
+
+def is_within_dir(target_real: str, base_real: str) -> bool:
+    """檢查 target_real 是否位於 base_real 目錄之內（含自身）。"""
+    try:
+        return os.path.commonpath([base_real, target_real]) == base_real
+    except ValueError:
+        return False
+
+
 def targets_bypass_file(tool_name: str, tool_input: dict) -> bool:
     """偵測工具是否試圖建立或寫入逃生口檔案 .gate_disabled。
 
@@ -75,8 +102,8 @@ def targets_bypass_file(tool_name: str, tool_input: dict) -> bool:
     只要寫入工具目標路徑或 Bash 指令字串涉及該檔名，一律視為試圖自建逃生口。
     """
     if tool_name in GATED_TOOLS:
-        path = tool_input.get("file_path", "")
-        return isinstance(path, str) and GATE_BYPASS_BASENAME in path.replace("\\", "/")
+        path = extract_tool_target_path(tool_input)
+        return bool(path) and GATE_BYPASS_BASENAME in path.replace("\\", "/")
     if tool_name == "Bash":
         command = tool_input.get("command", "")
         return isinstance(command, str) and GATE_BYPASS_BASENAME in command
@@ -122,13 +149,66 @@ def check_gate(project_dir: str) -> tuple[bool, str]:
     return True, "Decomposition artifact verified"
 
 
-def detect_bash_write_intent(command: str) -> str | None:
+def is_plan_dir_only_bash(command: str, project_dir: str) -> bool:
+    """僅當單一 Bash 指令的所有寫入目標皆嚴格位於 .claude/plan/ 目錄內時回傳 True。"""
+    if not isinstance(command, str) or re.search(r"[;&|`\n\r]|\$\(", command):
+        return False
+    normalized = REDIRECT_NOISE_PATTERN.sub(" ", command).strip()
+    if not normalized:
+        return False
+    plan_dir_real = os.path.realpath(os.path.join(os.path.realpath(project_dir), ".claude", "plan"))
+
+    cmd_for_tokens = normalized
+    if ">" in normalized:
+        redirect_targets = re.findall(r">{1,2}\s*([^\s;&|<>]+)", normalized)
+        if not redirect_targets:
+            return False
+        if not all(
+            is_within_dir(resolve_under_project(project_dir, target.strip("'\"")), plan_dir_real)
+            for target in redirect_targets
+        ):
+            return False
+        cmd_for_tokens = re.sub(r"\d?>{1,2}\s*[^\s;&|<>]+", " ", normalized).strip()
+        if not any(
+            pattern.search(cmd_for_tokens)
+            for rule_name, pattern in WRITE_INTENT_PATTERNS
+            if rule_name != "redirection"
+        ):
+            return True
+
+    try:
+        tokens = shlex.split(cmd_for_tokens, posix=True)
+    except ValueError:
+        return False
+    if not tokens:
+        return False
+    cmd_name = os.path.basename(tokens[0])
+    positional = [arg for arg in tokens[1:] if not arg.startswith("-")]
+    flags = [arg for arg in tokens[1:] if arg.startswith("-")]
+    if cmd_name == "cp":
+        if any(f.startswith("-t") or f.startswith("--target-directory") for f in flags):
+            return False
+        return len(positional) >= 2 and is_within_dir(resolve_under_project(project_dir, positional[-1]), plan_dir_real)
+    if cmd_name == "mv":
+        if any(f.startswith("-t") or f.startswith("--target-directory") for f in flags):
+            return False
+        return len(positional) >= 2 and all(
+            is_within_dir(resolve_under_project(project_dir, arg), plan_dir_real) for arg in positional
+        )
+    if cmd_name in {"mkdir", "touch"}:
+        return len(positional) >= 1 and all(
+            is_within_dir(resolve_under_project(project_dir, arg), plan_dir_real) for arg in positional
+        )
+    return False
+
+
+def detect_bash_write_intent(command: str, project_dir: str = ".") -> str | None:
     """
     偵測 Bash 指令是否具寫入意圖。
     回傳匹配的規則名稱；無寫入意圖則回傳 None。
     """
-    # 針對 plan 目錄的操作一律不算寫入意圖（允許複製範本等操作）
-    if PLAN_DIR_RELATIVE_PATH in command.replace("\\", "/"):
+    # 僅在整個指令只寫入 .claude/plan/ 目錄（如複製範本）時豁免，嚴禁子字串比對繞過
+    if is_plan_dir_only_bash(command, project_dir):
         return None
 
     # 先移除無害的重導向（/dev/null、fd 複製），再進行比對——唯一的豁免機制
@@ -143,13 +223,18 @@ def detect_bash_write_intent(command: str) -> str | None:
 def main() -> None:
     try:
         hook_input = json.load(sys.stdin)
-    except json.JSONDecodeError:
-        # stdin 格式異常代表 harness 本身有問題，回報非封鎖錯誤即可
-        print("Plan gate: hook 輸入解析失敗", file=sys.stderr)
-        sys.exit(1)
+    except (json.JSONDecodeError, ValueError):
+        print("Plan gate: hook 輸入解析失敗，保守攔截。", file=sys.stderr)
+        sys.exit(2)
+    if not isinstance(hook_input, dict):
+        print("Plan gate: hook 輸入必須是 JSON 物件，保守攔截。", file=sys.stderr)
+        sys.exit(2)
 
     tool_name = hook_input.get("tool_name", "")
     tool_input = hook_input.get("tool_input", {})
+    if not isinstance(tool_input, dict):
+        print("Plan gate: tool_input 必須是 JSON 物件，保守攔截。", file=sys.stderr)
+        sys.exit(2)
 
     # 逃生口保護：優先於一切關卡判斷。.gate_disabled 只能由人類在終端機建立，
     # 模型不得透過寫入工具或 Bash 自建以停用關卡（否則等同關卡形同虛設）。
@@ -160,23 +245,29 @@ def main() -> None:
             "模型不得透過寫入工具或 Bash 自建以停用拆解閘門。",
         )
 
+    project_dir = resolve_project_dir(hook_input)
+
     if tool_name in GATED_TOOLS:
-        # 檔案編輯工具：允許撰寫拆解檔本身，避免雞生蛋問題
-        target_path = tool_input.get("file_path", "")
-        if target_path and GATE_FILE_RELATIVE_PATH in target_path.replace("\\", "/"):
+        # 檔案編輯工具：僅在目標真實路徑精確對應拆解檔（且非 symlink）時放行，避免雞生蛋問題
+        target_path = extract_tool_target_path(tool_input)
+        gate_raw = os.path.join(os.path.realpath(project_dir), GATE_FILE_RELATIVE_PATH)
+        if (
+            target_path
+            and not os.path.islink(gate_raw)
+            and resolve_under_project(project_dir, target_path) == os.path.realpath(gate_raw)
+        ):
             emit_decision("allow", "Writing the decomposition artifact itself is permitted.")
         matched_rule = "file-editing-tool"
     elif tool_name == "Bash":
         # Bash：僅在偵測到寫入意圖時受關卡管制，唯讀指令放行
         command = tool_input.get("command", "")
-        matched_rule = detect_bash_write_intent(command)
+        matched_rule = detect_bash_write_intent(command, project_dir)
         if matched_rule is None:
             sys.exit(0)
     else:
         # 其他工具直接放行（不做任何決策，走正常權限流程）
         sys.exit(0)
 
-    project_dir = resolve_project_dir(hook_input)
     passed, reason = check_gate(project_dir)
 
     if passed:

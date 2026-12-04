@@ -82,5 +82,29 @@ for base in (
     assert proc.returncode == 0, (guard, proc.stdout, proc.stderr)
     assert specific is not None and specific.get("updatedInput") is not None, (guard, proc.stdout)
 
+    # MultiEdit 含 NUL 位元組 (\x00) 時不得因分隔符衝突而破壞陣列長度或還原錯誤
+    nul_event = {
+        "hook_event_name": "PreToolUse",
+        "tool_name": "MultiEdit",
+        "tool_input": {
+            "file_path": "a.txt",
+            "edits": [
+                {"old_string": "a", "new_string": "before\x00A123456789"},
+                {"old_string": "b", "new_string": "second\x00test@example.com"},
+            ],
+        },
+    }
+    proc, specific = run(hook, nul_event)
+    assert proc.returncode == 0 and specific is not None, (hook, proc.stdout, proc.stderr)
+    edits_out = specific["updatedInput"]["edits"]
+    assert len(edits_out) == 2 and "\x00" in edits_out[0]["new_string"] and "\x00" in edits_out[1]["new_string"], edits_out
+    assert "A123456789" not in edits_out[0]["new_string"] and "test@example.com" not in edits_out[1]["new_string"], edits_out
+
+    # 非法 JSON 輸入須回傳 exit 2 且 stderr 明確標示「保守攔截」
+    bad_proc = subprocess.run(
+        [sys.executable, str(hook)], input="{bad", text=True, capture_output=True,
+    )
+    assert bad_proc.returncode == 2 and "保守攔截" in bad_proc.stderr and "保守放行" not in bad_proc.stderr, bad_proc
+
 print("PASS: redact_sensitive_info 行為符合預期")
 PY

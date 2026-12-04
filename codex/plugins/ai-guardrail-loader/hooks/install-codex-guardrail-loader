@@ -4,8 +4,24 @@ script_dir=$(cd "$(dirname "$0")" && pwd -P)
 manager="$script_dir/codex-runtime-manager.py"
 repo=''
 plugin_root=''
-python_bin=${AI_GUARDRAIL_PYTHON:-python3}
-if ! "$python_bin" -c 'import sys; raise SystemExit(sys.version_info < (3, 9))' >/dev/null 2>&1; then python_bin=python; fi
+python_cmd=()
+if [[ -n ${AI_GUARDRAIL_PYTHON:-} ]]; then
+  if "$AI_GUARDRAIL_PYTHON" -c 'import sys; raise SystemExit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+    python_cmd=("$AI_GUARDRAIL_PYTHON")
+  else
+    printf 'loader: Python 3.9+ is required (AI_GUARDRAIL_PYTHON=%s)\n' "$AI_GUARDRAIL_PYTHON" >&2
+    exit 1
+  fi
+elif python3 -c 'import sys; raise SystemExit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+  python_cmd=(python3)
+elif python -c 'import sys; raise SystemExit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+  python_cmd=(python)
+elif py -3 -c 'import sys; raise SystemExit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+  python_cmd=(py -3)
+else
+  printf 'loader: Python 3.9+ is required\n' >&2
+  exit 1
+fi
 export PYTHONUTF8=${PYTHONUTF8:-1}
 update=0
 remove=0
@@ -33,4 +49,4 @@ args=(install-loader)
 if [[ -n $plugin_root ]]; then args+=(--plugin-root "$plugin_root"); else args+=(--repo "${repo:-$script_dir/..}"); fi
 (( update )) && args+=(--update)
 (( remove )) && args+=(--remove)
-exec "$python_bin" "$manager" "${args[@]}"
+exec "${python_cmd[@]}" "$manager" "${args[@]}"

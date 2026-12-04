@@ -94,9 +94,10 @@ Claude Code session:
 claude plugin uninstall integrated-harness@ai-guardrail-kit --scope user
 ```
 
-The repository selector's remove command clears all managed modes it finds
-across the supported `project`, `local`, and `user` scopes; its `--scope`
-argument is validated CLI syntax but does not limit that cleanup to one scope.
+The repository selector's `--remove` command clears all managed modes it finds
+across `project`, `local`, and `user` scopes when `--scope` is omitted; passing
+`--remove --scope <scope>` limits both removal and `--no-managed-mode`
+verification to that single scope.
 
 Start a new Claude Code session after every successful selection, update, or
 removal. An existing session does not reliably reload changed plugins and hooks.

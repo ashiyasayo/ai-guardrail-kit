@@ -20,13 +20,15 @@ block_pii_prompt.py（UserPromptSubmit，整段阻擋）共用，避免兩層防
 """
 import re
 
-TAIWAN_ID_PATTERN = re.compile(r"\b[A-Z][12]\d{8}\b")
-MOBILE_PATTERN = re.compile(r"\b09\d{2}[- ]?\d{3}[- ]?\d{3}\b")
+TAIWAN_ID_PATTERN = re.compile(r"\b[A-Za-z][1289]\d{8}\b")
+MOBILE_PATTERN = re.compile(r"(?:\+886[- ]?9\d{2}[- ]?\d{3}[- ]?\d{3}|\b09\d{2}[- ]?\d{3}[- ]?\d{3})\b")
 EMAIL_PATTERN = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
-# 台灣地址：縣市＋（區／鄉／鎮／市）＋路／街／大道（可含段）＋門牌號
+# 台灣地址：縣市＋（區／鄉／鎮／市）＋路／街／大道／村里鄰＋巷弄＋門牌號（含之幾號、全形數字）
 TAIWAN_ADDRESS_PATTERN = re.compile(
     r"[一-龥]{2,3}(?:縣|市)[一-龥]{0,6}(?:區|鄉|鎮|市)?"
-    r"[一-龥0-9]{0,10}(?:路|街|大道)(?:[一二三四五六七八九十]+段)?\d{1,4}號"
+    r"(?:[一-龥0-9０-９]{1,10}(?:路|街|大道)(?:[一二三四五六七八九十]+段)?|"
+    r"[一-龥0-9０-９]{1,6}(?:村|里)(?:[一-龥0-9０-９]{0,6}(?:鄰|巷|弄))*)"
+    r"(?:[0-9０-９]{1,4}巷)?(?:[0-9０-９]{1,4}弄)?[0-9０-９]{1,4}(?:之[0-9０-９]{1,3})?號"
 )
 # 信用卡卡號：13–19 碼，允許以單一空白或連字號分隔；實際有效性交由 Luhn 驗證，
 # 避免誤判一般長數字（如訂單編號）
@@ -42,13 +44,36 @@ PASSPORT_PATTERN = re.compile(
 )
 
 
+_TW_ID_LETTER_MAP = {
+    "A": 10, "B": 11, "C": 12, "D": 13, "E": 14, "F": 15, "G": 16, "H": 17,
+    "I": 34, "J": 18, "K": 19, "L": 20, "M": 21, "N": 22, "O": 35, "P": 23,
+    "Q": 24, "R": 25, "S": 26, "T": 27, "U": 28, "V": 29, "W": 32, "X": 30,
+    "Y": 31, "Z": 33,
+}
+
+
+def _taiwan_id_valid(match: re.Match) -> bool:
+    """台灣身分證與新式外來人口統一證號（8/9）加權檢核碼驗證。"""
+    value = match.group(0).upper()
+    code = _TW_ID_LETTER_MAP.get(value[0])
+    if code is None:
+        return False
+    d0, d1 = divmod(code, 10)
+    digits = [d0, d1] + [int(ch) for ch in value[1:]]
+    weights = (1, 9, 8, 7, 6, 5, 4, 3, 2, 1, 1)
+    return sum(d * w for d, w in zip(digits, weights)) % 10 == 0
+
+
 def _mask_id(match: re.Match) -> str:
     value = match.group(0)
     return value[:2] + "*" * (len(value) - 3) + value[-1]
 
 
 def _mask_mobile(match: re.Match) -> str:
-    digits = re.sub(r"[^0-9]", "", match.group(0))
+    raw = match.group(0)
+    digits = re.sub(r"[^0-9]", "", raw)
+    if raw.startswith("+886") and len(digits) == 12:
+        return "+886-" + digits[3:6] + "-***-" + digits[-3:]
     return digits[:4] + "*" * 3 + digits[-3:]
 
 
@@ -96,7 +121,7 @@ def _luhn_valid(match: re.Match) -> bool:
 # （規則名稱, 正規表示式, 遮罩函式, 驗證函式）
 # 驗證函式為 None 代表 regex 命中即算命中；否則需再通過驗證函式才算命中。
 RULES = (
-    ("台灣身分證字號", TAIWAN_ID_PATTERN, _mask_id, None),
+    ("台灣身分證字號", TAIWAN_ID_PATTERN, _mask_id, _taiwan_id_valid),
     ("手機號碼", MOBILE_PATTERN, _mask_mobile, None),
     ("Email", EMAIL_PATTERN, _mask_email, None),
     ("地址", TAIWAN_ADDRESS_PATTERN, _mask_address, None),

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 
 
@@ -97,7 +98,13 @@ def initialize_plan() -> str:
 
 def main() -> None:
     message = initialize_plan() + "\n\n" + build_reminder()
-    print(json.dumps({"systemMessage": message}, ensure_ascii=False, separators=(",", ":")))
+    payload = json.dumps({"systemMessage": message}, ensure_ascii=False, separators=(",", ":")) + "\n"
+    buf = getattr(sys.stdout, "buffer", None)
+    if buf is not None:
+        buf.write(payload.encode("utf-8"))
+        buf.flush()
+    else:
+        print(payload, end="")
 
 
 if __name__ == "__main__":

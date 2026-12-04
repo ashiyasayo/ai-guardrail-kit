@@ -10,7 +10,8 @@ action=${1:-}; shift || true
 remove=0
 case $action in --remove) remove=1;; decomposition-gate|sensitive-data-guard|harness|integrated-harness) target=$action;; *) usage;; esac
 scope=project
-if [[ ${1:-} == --scope ]]; then [[ $# -ge 2 ]] || usage; scope=$2; shift 2; fi
+scope_explicit=0
+if [[ ${1:-} == --scope ]]; then [[ $# -ge 2 ]] || usage; scope=$2; scope_explicit=1; shift 2; fi
 agk_claude_validate_scope "$scope" >/dev/null 2>&1 || usage
 [[ $# -le 1 ]] || usage
 project=${1:-.}
@@ -73,9 +74,14 @@ pathlib.Path(dest).write_bytes(''.join('\t'.join(x)+'\n' for x in sorted(rows)).
 PY
 
 plugin() { printf '%s@%s' "$1" "$AGK_CLAUDE_MARKETPLACE"; }
-remove_all() {
+remove_managed() {
+  local target_scope=${1:-}
   local m s enabled failed=0
-  while IFS=$'\t' read -r m s enabled; do [[ -z $m ]] && continue; ccli plugin uninstall "$(plugin "$m")" --scope "$s" >/dev/null || failed=1; done < <(sort -u "$snapshot")
+  while IFS=$'\t' read -r m s enabled; do
+    [[ -z $m ]] && continue
+    [[ -n $target_scope && $s != "$target_scope" ]] && continue
+    ccli plugin uninstall "$(plugin "$m")" --scope "$s" >/dev/null || failed=1
+  done < <(sort -u "$snapshot")
   return "$failed"
 }
 restore() {
@@ -127,8 +133,13 @@ if (( ! remove )) && [[ $(wc -l <"$snapshot" | tr -d ' ') == 1 ]] && grep -Fxq "
   printf 'Updated Claude mode %s (%s); start a new Claude Code session to activate it.\n' "$target" "$scope"; exit 0
 fi
 
-changed=$(awk -F '\t' '{print $2}' "$snapshot" | sort -u | paste -sd, -)
-remove_all || fail_and_restore
+if (( remove && scope_explicit )); then
+  changed=$(awk -F '\t' -v s="$scope" '$2==s {print $2}' "$snapshot" | sort -u | paste -sd, -)
+  remove_managed "$scope" || fail_and_restore
+else
+  changed=$(awk -F '\t' '{print $2}' "$snapshot" | sort -u | paste -sd, -)
+  remove_managed "" || fail_and_restore
+fi
 already_enabled() {
   # 實際 CLI 的 install 會自動 enable，對已啟用的 plugin 重複 enable 會回錯，
   # 先查目前狀態決定是否需要 enable。回傳 0=已啟用、1=未啟用、2=無法判定
@@ -149,7 +160,11 @@ if (( ! remove )); then
   "$script_dir/verify-claude-mode" "$target" "$project" >/dev/null || fail_and_restore
   printf 'Selected Claude mode %s (%s); start a new Claude Code session to activate it.\n' "$target" "$scope"
 else
-  "$script_dir/verify-claude-mode" --no-managed-mode "$project" >/dev/null || fail_and_restore
+  if (( scope_explicit )); then
+    "$script_dir/verify-claude-mode" --no-managed-mode --scope "$scope" "$project" >/dev/null || fail_and_restore
+  else
+    "$script_dir/verify-claude-mode" --no-managed-mode "$project" >/dev/null || fail_and_restore
+  fi
   [[ -z $changed ]] && changed=none
   printf 'Removed Claude managed modes; changed scopes: %s; start a new Claude Code session to deactivate them.\n' "$changed"
 fi

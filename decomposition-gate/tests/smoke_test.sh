@@ -130,6 +130,36 @@ echo "情境 15：Bash 重導向建立 .gate_disabled 應被 deny"
 out=$(echo '{"tool_name":"Bash","tool_input":{"command":"echo x > .claude/plan/.gate_disabled"},"cwd":"'"$WORKDIR"'"}' | python3 "$HOOK")
 check "Bash 重導向逃生口被封鎖" '"permissionDecision": "deny"' "$out"
 
+echo "情境 16：Bash 夾帶 .claude/plan/ 子字串不得繞過（echo .claude/plan/ && rm -rf src）"
+rm -f "$WORKDIR/.claude/plan/decomposition.md"
+out=$(echo '{"tool_name":"Bash","tool_input":{"command":"echo .claude/plan/ && rm -rf src"},"cwd":"'"$WORKDIR"'"}' | python3 "$HOOK")
+check "夾帶 plan 字串仍被封鎖" '"permissionDecision": "deny"' "$out"
+
+echo "情境 17：寫入偽裝子路徑 foo/.claude/plan/decomposition.md 應被 deny"
+out=$(echo '{"tool_name":"Write","tool_input":{"file_path":"foo/.claude/plan/decomposition.md"},"cwd":"'"$WORKDIR"'"}' | python3 "$HOOK")
+check "偽裝子路徑 Write 被封鎖" '"permissionDecision": "deny"' "$out"
+
+echo "情境 18：NotebookEdit 觸碰 .gate_disabled 應被 deny"
+out=$(echo '{"tool_name":"NotebookEdit","tool_input":{"notebook_path":".claude/plan/.gate_disabled"},"cwd":"'"$WORKDIR"'"}' | python3 "$HOOK")
+check "NotebookEdit 逃生口被封鎖" '"permissionDecision": "deny"' "$out"
+
+echo "情境 19：拆解檔未完成時 NotebookEdit 寫入一般筆記本應被 deny"
+out=$(echo '{"tool_name":"NotebookEdit","tool_input":{"notebook_path":"notebooks/a.ipynb"},"cwd":"'"$WORKDIR"'"}' | python3 "$HOOK")
+check "NotebookEdit 未拆解被封鎖" '"permissionDecision": "deny"' "$out"
+
+echo "情境 20：非法 JSON 輸入應回傳 exit 2（fail-closed）"
+set +e
+printf '{invalid' | python3 "$HOOK" >/dev/null 2>&1
+rc=$?
+set -e
+if [ "$rc" -eq 2 ]; then
+  echo "  PASS: 非法 JSON 回傳 exit 2"
+  pass=$((pass + 1))
+else
+  echo "  FAIL: 非法 JSON 應回傳 exit 2，實際 $rc"
+  fail=$((fail + 1))
+fi
+
 echo
 echo "結果：$pass 通過，$fail 失敗"
 [ "$fail" -eq 0 ]

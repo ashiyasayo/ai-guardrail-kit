@@ -44,7 +44,7 @@ READ_ONLY_COMMAND_PREFIXES = (
 # 不需逐一列舉寫入指令（mv/rm/npm install 等）——它們不符合白名單開頭，
 # 本來就會被攔截；本樣式只負責防止「白名單開頭 + 危險結構」的混入。
 UNSAFE_SHELL_PATTERN = re.compile(
-    r"([;&|><`]|\$\(|\btee\b|\bxargs\b|-(?:delete|exec|execdir|ok|okdir|fprint|fprintf|fls)\b)"
+    r"([;&|><`\n\r*?\[\]]|\$\(|\btee\b|\bxargs\b|-(?:delete|exec|execdir|ok|okdir|fprint|fprintf|fls)\b)"
 )
 
 # 旗標檔指涉樣式：直接寫出檔名，或以 glob 迂迴指涉 .claude 下的檔案
@@ -70,11 +70,11 @@ def human_shell_quote(value: str) -> str:
 
 
 def is_approval_valid(flag_path: str) -> bool:
-    """檢查核准旗標檔是否存在且未過期。"""
-    if not os.path.isfile(flag_path):
+    """檢查核准旗標檔是否存在、非符號連結且未過期。"""
+    if os.path.islink(flag_path) or not os.path.isfile(flag_path):
         return False
     age_seconds = time.time() - os.path.getmtime(flag_path)
-    return age_seconds <= APPROVAL_TTL_SECONDS
+    return -60 <= age_seconds <= APPROVAL_TTL_SECONDS
 
 
 def is_read_only_bash(command: str) -> bool:

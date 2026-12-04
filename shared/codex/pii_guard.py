@@ -7,7 +7,7 @@ import sys
 from typing import Any, Dict, List, Optional, Tuple
 
 from pii_patterns import RULES
-from hook_protocol import deny, normalize_event
+from hook_protocol import deny, emit_json, validate_event
 
 
 def redact(text: str) -> Tuple[str, List[str]]:
@@ -38,10 +38,8 @@ def prompt_result(event: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 
 def pre_tool_result(event: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    event = normalize_event(event)
-    tool_input = event.get("tool_input")
-    if not isinstance(tool_input, dict):
-        return None
+    event = validate_event(event)
+    tool_input = event["tool_input"]
     updated = dict(tool_input)
     kinds: List[str] = []
     fields = ("command",) if event.get("tool_name") == "apply_patch" else ("patch", "content", "new_string", "new_source")
@@ -66,14 +64,18 @@ def pre_tool_result(event: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 def main() -> None:
     try:
-        event = json.load(sys.stdin)
+        buf = getattr(sys.stdin, "buffer", None)
+        if buf is not None:
+            event = json.loads(buf.read().decode("utf-8"))
+        else:
+            event = json.load(sys.stdin)
     except (OSError, UnicodeError, RecursionError, TypeError, ValueError):
         deny("Invalid Codex PII hook input")
     if not isinstance(event, dict):
         deny("Invalid Codex PII hook input")
     result = prompt_result(event) if event.get("hook_event_name") == "UserPromptSubmit" else pre_tool_result(event)
     if result is not None:
-        print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
+        emit_json(result)
 
 
 if __name__ == "__main__":

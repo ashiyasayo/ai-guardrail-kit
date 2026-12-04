@@ -33,5 +33,17 @@ jobs:
         run: |
           echo "AGK_TEST_PROFILE=$AGK_TEST_PROFILE"
           bash tests/run_all.sh
-      - name: Copilot decomposition-gate smoke
-        run: bash copilot/plugins/decomposition-gate/tests/smoke_test.sh
+
+  windows-smoke:
+    timeout-minutes: 30
+    runs-on: windows-latest
+    env:
+      AGK_TEST_PROFILE: smoke
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+      - name: Windows smoke regression
+        shell: bash
+        run: bash tests/run_all.sh

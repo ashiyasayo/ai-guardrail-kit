@@ -1,4 +1,4 @@
-# Copilot decomposition-gate 啟動器（Windows）。
+﻿# Copilot decomposition-gate 啟動器（Windows）。
 # 由 .github/hooks 設定以 powershell -Command "& '.\.github\hooks\launch.ps1'" 呼叫。
 #
 # 職責：把 VS Code 送來的原始 stdin 位元組原樣交給 python hook，並回傳其 stdout。
@@ -8,6 +8,9 @@
 # 資安鐵律：任何錯誤都必須自印 deny JSON——VS Code 對 hook 執行錯誤預設 fail-open
 #   （NonBlockingError → 工具照放行），故絕不能讓例外逸出而無輸出。
 $ErrorActionPreference = "Stop"
+# 避免系統代碼頁為 65001（UTF-8）時，.NET Process.StandardInput 繼承含 BOM 的 UTF8Encoding
+# 而在寫入子程序 stdin 時前置 \xef\xbb\xbf，導致 Python json.loads 失敗。
+try { [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false) } catch {}
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 try {
     $py = $env:GUARDRAIL_PYTHON

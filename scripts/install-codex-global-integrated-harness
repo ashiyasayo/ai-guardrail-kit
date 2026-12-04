@@ -1,21 +1,28 @@
 #!/usr/bin/env bash
 set -euo pipefail
 script_dir=$(cd "$(dirname "$0")" && pwd -P)
-python_bin=${AI_GUARDRAIL_PYTHON:-}
-if [[ -z $python_bin ]]; then
-  if python3 -c 'import sys; raise SystemExit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
-    python_bin=python3
-  elif python -c 'import sys; raise SystemExit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
-    python_bin=python
+python_cmd=()
+if [[ -n ${AI_GUARDRAIL_PYTHON:-} ]]; then
+  if "$AI_GUARDRAIL_PYTHON" -c 'import sys; raise SystemExit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+    python_cmd=("$AI_GUARDRAIL_PYTHON")
   else
-    printf 'codex global installer: Python 3.9+ is required\n' >&2
+    printf 'codex global installer: Python 3.9+ is required (AI_GUARDRAIL_PYTHON=%s)\n' "$AI_GUARDRAIL_PYTHON" >&2
     exit 1
   fi
+elif python3 -c 'import sys; raise SystemExit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+  python_cmd=(python3)
+elif python -c 'import sys; raise SystemExit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+  python_cmd=(python)
+elif py -3 -c 'import sys; raise SystemExit(sys.version_info < (3, 9))' >/dev/null 2>&1; then
+  python_cmd=(py -3)
+else
+  printf 'codex global installer: Python 3.9+ is required\n' >&2
+  exit 1
 fi
 if [[ ${1:-} == --remove ]]; then
   repo=$(cd "${2:-$script_dir/..}" && pwd -P)
   export CODEX_HOME=${CODEX_HOME:-$HOME/.codex}
-  "$python_bin" "$script_dir/codex-runtime-manager.py" clean-legacy
+  "${python_cmd[@]}" "$script_dir/codex-runtime-manager.py" clean-legacy
   "$script_dir/select-codex-mode" --remove --owner global-integrated-harness --scope user "$repo"
   printf 'Removed global Codex integrated-harness selector; loader remains installed.\n'
   exit 0
@@ -29,7 +36,7 @@ fi
 export AI_GUARDRAIL_ALLOW_DEVELOPMENT_SOURCE=1
 export AI_GUARDRAIL_MANIFEST_PATH="$repo/codex/runtime-manifest.json"
 export AI_GUARDRAIL_ARCHIVE_DIR="$repo/codex/runtime-archives"
-runtime_ref=$("$python_bin" -c 'import json,sys; print(json.load(open(sys.argv[1]))["release"]["ref"])' "$AI_GUARDRAIL_MANIFEST_PATH")
+runtime_ref=$("${python_cmd[@]}" -c 'import json,sys; print(json.load(open(sys.argv[1]))["release"]["ref"])' "$AI_GUARDRAIL_MANIFEST_PATH")
 "$script_dir/select-codex-mode" integrated-harness --scope user --source local --ref "$runtime_ref" --owner global-integrated-harness "$repo"
 printf 'Installed global Codex integrated-harness fallback; loader is the only global plugin.\n'
 "$script_dir/verify-codex-mode" integrated-harness --scope user "$repo"

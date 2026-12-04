@@ -19,10 +19,12 @@ SUDO_VALUE_FLAGS = {
     "--user", "--group", "--host", "--prompt", "--chdir",
     "--close-from", "--role", "--type", "--other-user",
 }
+ENV_VALUE_FLAGS = {"-u", "-C", "-S", "--unset", "--chdir", "--split-string"}
+TIMEOUT_VALUE_FLAGS = {"-k", "-s", "--kill-after", "--signal"}
 # 可執行任意內嵌程式碼、且此處無法可靠靜態解析其語意的直譯器；
 # 一旦帶有內嵌程式碼旗標一律保守攔截（無法解析時不視為安全，AGK-001）。
 OPAQUE_INTERPRETERS = {"python", "python3", "perl", "ruby", "node", "php", "pwsh", "powershell"}
-OPAQUE_INLINE_FLAGS = {"-c", "-e", "-Command", "-command", "-EncodedCommand", "-encodedcommand"}
+OPAQUE_INLINE_FLAGS = {"-c", "-e", "-command", "-encodedcommand"}
 SHELL_INTERPRETERS = {"bash", "sh", "zsh", "ksh", "dash"}
 
 PATTERNS = (
@@ -74,7 +76,12 @@ def tokenized_commands(command: str) -> Optional[tuple[list[list[str]], list[str
 
 
 def command_name(token: str) -> str:
-    return os.path.basename(token)
+    base = token.replace("\\", "/").rsplit("/", 1)[-1].lower()
+    for ext in (".exe", ".cmd", ".bat"):
+        if base.endswith(ext):
+            base = base[:-len(ext)]
+            break
+    return base
 
 
 def before_option_terminator(args: list[str]) -> list[str]:
@@ -106,11 +113,38 @@ def raw_rm_is_recursive_force(command: str) -> bool:
     return False
 
 
-def substitution_rm_is_recursive_force(command: str) -> bool:
+def _extract_command_substitution_end(command: str, start: int) -> int:
+    """回傳從 '$(' 之後起算對應的 ')' 索引；未閉合則回傳 -1。"""
+    depth = 1
+    quote = ""
+    escaped = False
+    index = start
+    while index < len(command):
+        ch = command[index]
+        if escaped:
+            escaped = False
+        elif ch == "\\" and quote != "'":
+            escaped = True
+        elif ch == "'" and quote != '"':
+            quote = "" if quote == "'" else "'"
+        elif ch == '"' and quote != "'":
+            quote = "" if quote == '"' else '"'
+        elif not quote:
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    return index
+        index += 1
+    return -1
+
+
+def substitution_danger(command: str) -> Optional[str]:
     quote = ""
     escaped = False
     index = 0
-    while index < len(command) - 1:
+    while index < len(command):
         char = command[index]
         if escaped:
             escaped = False
@@ -120,20 +154,39 @@ def substitution_rm_is_recursive_force(command: str) -> bool:
             quote = "" if quote == "'" else "'"
         elif char == '"' and quote != "'":
             quote = "" if quote == '"' else '"'
-        elif char == "$" and command[index + 1] == "(" and quote != "'":
-            end = command.find(")", index + 2)
+        elif char == "$" and index + 1 < len(command) and command[index + 1] == "(" and quote != "'":
+            end = _extract_command_substitution_end(command, index + 2)
             if end == -1:
-                return False
+                return None
             body = command[index + 2:end]
-            try:
-                tokens = shlex.split(body, posix=True)
-            except ValueError:
-                return False
-            if tokens and command_name(tokens[0]) == "rm" and rm_is_recursive_force(tokens[1:]):
-                return True
+            nested = command_is_dangerous(body)
+            if nested:
+                return nested
+            index = end
+        elif char == "`" and quote != "'":
+            end = index + 1
+            bt_escaped = False
+            while end < len(command):
+                if bt_escaped:
+                    bt_escaped = False
+                elif command[end] == "\\":
+                    bt_escaped = True
+                elif command[end] == "`":
+                    break
+                end += 1
+            if end >= len(command):
+                return None
+            body = command[index + 1:end]
+            nested = command_is_dangerous(body)
+            if nested:
+                return nested
             index = end
         index += 1
-    return False
+    return None
+
+
+def substitution_rm_is_recursive_force(command: str) -> bool:
+    return substitution_danger(command) == "遞迴強制刪除"
 
 
 def git_subcommand(tokens: list[str]) -> tuple[str, list[str]]:
@@ -170,40 +223,128 @@ def push_targets_protected_branch(args: list[str]) -> bool:
     return False
 
 
-def strip_sudo_wrapper(tokens: list[str]) -> tuple[bool, list[str]]:
-    """消耗 sudo 的旗標與 '--' 選項終止符，回傳（是否曾為 sudo、剩餘 tokens）。
+def push_deletes_protected_branch(args: list[str]) -> bool:
+    positional = [arg for arg in args if not arg.startswith("-")]
+    for arg in positional[1:]:
+        if ":" not in arg:
+            continue
+        source, destination = arg.split(":", 1)
+        if source != "":
+            continue
+        if destination.startswith("refs/heads/"):
+            destination = destination[len("refs/heads/"):]
+        if destination in PROTECTED_BRANCHES:
+            return True
+    return False
 
-    修正：先前只在 tokens[1] 恰好等於 'rm' 時辨識 sudo，'sudo -- rm'、
-    'sudo -u root rm' 等帶旗標或 '--' 的等價形式會被放行（AGK-001）。
-    """
-    if not tokens or command_name(tokens[0]) != "sudo":
-        return False, tokens
-    index = 1
-    while index < len(tokens) and tokens[index] != "--" and tokens[index].startswith("-"):
-        flag = tokens[index]
-        index += 1
-        if flag in SUDO_VALUE_FLAGS and index < len(tokens) and not tokens[index].startswith("-"):
-            index += 1
-    if index < len(tokens) and tokens[index] == "--":
-        index += 1
-    return True, tokens[index:]
+
+def push_omits_branch_refspec(args: list[str]) -> bool:
+    positional = [arg for arg in args if not arg.startswith("-")]
+    return len(positional) <= 1
+
+
+def strip_command_wrappers(tokens: list[str]) -> tuple[bool, list[str]]:
+    """循環消耗 sudo／env／command／nohup／timeout 等 wrapper 及其選項。"""
+    had_sudo = False
+    tokens = list(tokens)
+    changed = True
+    while tokens and changed:
+        changed = False
+        name = command_name(tokens[0])
+        if name == "sudo":
+            had_sudo = True
+            index = 1
+            while index < len(tokens) and tokens[index] != "--" and tokens[index].startswith("-"):
+                flag = tokens[index]
+                index += 1
+                if flag in SUDO_VALUE_FLAGS and index < len(tokens) and not tokens[index].startswith("-"):
+                    index += 1
+            if index < len(tokens) and tokens[index] == "--":
+                index += 1
+            tokens = tokens[index:]
+            changed = True
+        elif name == "env":
+            index = 1
+            split_tokens: Optional[list[str]] = None
+            while index < len(tokens):
+                token = tokens[index]
+                if token == "--":
+                    index += 1
+                    break
+                if token.startswith("-"):
+                    index += 1
+                    if token in ENV_VALUE_FLAGS and index < len(tokens):
+                        if token in {"-S", "--split-string"}:
+                            try:
+                                split_tokens = shlex.split(tokens[index], posix=True)
+                            except ValueError:
+                                split_tokens = None
+                        index += 1
+                        if split_tokens is not None:
+                            break
+                    continue
+                if "=" in token:
+                    index += 1
+                    continue
+                break
+            tokens = (split_tokens + tokens[index:]) if split_tokens is not None else tokens[index:]
+            changed = True
+        elif name == "command":
+            index = 1
+            query_only = False
+            while index < len(tokens) and tokens[index] != "--" and tokens[index].startswith("-"):
+                flag = tokens[index]
+                if not flag.startswith("--") and ("v" in flag[1:] or "V" in flag[1:]):
+                    query_only = True
+                    break
+                index += 1
+                if flag == "-p" and index < len(tokens):
+                    index += 1
+            if query_only:
+                break
+            if index < len(tokens) and tokens[index] == "--":
+                index += 1
+            tokens = tokens[index:]
+            changed = True
+        elif name == "nohup":
+            index = 1
+            if index < len(tokens) and tokens[index] == "--":
+                index += 1
+            tokens = tokens[index:]
+            changed = True
+        elif name == "timeout":
+            index = 1
+            while index < len(tokens) and tokens[index] != "--" and tokens[index].startswith("-"):
+                flag = tokens[index]
+                index += 1
+                if flag in TIMEOUT_VALUE_FLAGS and index < len(tokens):
+                    index += 1
+            if index < len(tokens) and tokens[index] == "--":
+                index += 1
+            if index < len(tokens):
+                index += 1
+            tokens = tokens[index:]
+            changed = True
+    return had_sudo, tokens
 
 
 def opaque_interpreter_inline_code(name: str, args: list[str]) -> bool:
-    return name in OPAQUE_INTERPRETERS and any(arg in OPAQUE_INLINE_FLAGS for arg in args)
+    return name in OPAQUE_INTERPRETERS and any(arg.lower() in OPAQUE_INLINE_FLAGS for arg in args)
 
 
 def shell_inline_code(args: list[str]) -> Optional[str]:
     for index, arg in enumerate(args):
-        if arg == "-c" and index + 1 < len(args):
-            return args[index + 1]
+        if arg == "--":
+            break
+        if arg.startswith("-") and not arg.startswith("--") and "c" in arg[1:]:
+            return args[index + 1] if index + 1 < len(args) else None
     return None
 
 
 def dangerous_tokens(tokens: list[str]) -> Optional[str]:
     if not tokens:
         return None
-    had_sudo, stripped = strip_sudo_wrapper(tokens)
+    had_sudo, stripped = strip_command_wrappers(tokens)
     if not stripped:
         return None
     name = command_name(stripped[0])
@@ -212,13 +353,34 @@ def dangerous_tokens(tokens: list[str]) -> Optional[str]:
         return "sudo 刪除"
     if name == "rm" and rm_is_recursive_force(args):
         return "遞迴強制刪除"
+    if name in {"rd", "rmdir"} and any(arg.lower() == "/s" for arg in args):
+        return "遞迴強制刪除"
+    if name in {"del", "erase"} and any(arg.lower() == "/s" for arg in args) and any(
+        arg.lower() in {"/f", "/q"} for arg in args
+    ):
+        return "遞迴強制刪除"
+    if name in {"remove-item", "ri"} and any(arg.lower() in {"-recurse", "-r"} for arg in args) and any(
+        arg.lower() in {"-force", "-fo"} for arg in args
+    ):
+        return "遞迴強制刪除"
+    if name == "cmd":
+        for index, arg in enumerate(args):
+            if arg.lower() in {"/c", "/k"} and index + 1 < len(args):
+                nested = command_is_dangerous(" ".join(args[index + 1:]))
+                if nested:
+                    return nested
+                break
     if name == "git":
         subcommand, args = git_subcommand(stripped)
         if subcommand == "reset" and "--hard" in before_option_terminator(args):
             return "硬重置"
         if subcommand == "filter-branch" or (subcommand == "push" and "--mirror" in args):
             return "清空 Git 歷史"
-        if subcommand == "push" and push_is_forced(args) and push_targets_protected_branch(args):
+        if subcommand == "push" and push_deletes_protected_branch(args):
+            return "刪除保護分支"
+        if subcommand == "push" and push_is_forced(args) and (
+            push_omits_branch_refspec(args) or push_targets_protected_branch(args)
+        ):
             return "強制推送主幹"
     if name in {"shutdown", "reboot", "poweroff"} or (name == "init" and any(arg in {"0", "6"} for arg in args)):
         return "關機或重啟"
@@ -252,18 +414,25 @@ def dangerous_tokens(tokens: list[str]) -> Optional[str]:
 
 
 def dangerous_pipeline(segments: list[list[str]], operators: list[str]) -> Optional[str]:
-    interpreters = {"bash", "sh", "python", "python3"}
+    interpreters = {"bash", "sh", "zsh", "ksh", "dash", "python", "python3"}
+    shell_only = {"bash", "sh", "zsh", "ksh", "dash"}
     for index, operator in enumerate(operators):
         if operator != "|" or index + 1 >= len(segments):
             continue
-        left = segments[index]
-        right = segments[index + 1]
+        _, left = strip_command_wrappers(segments[index])
+        _, right = strip_command_wrappers(segments[index + 1])
         if not left or not right:
             continue
         left_name = command_name(left[0])
-        right_index = 1 if command_name(right[0]) == "sudo" and len(right) > 1 else 0
-        if left_name in {"curl", "wget"} and command_name(right[right_index]) in interpreters:
+        right_name = command_name(right[0])
+        if left_name in {"curl", "wget"} and right_name in interpreters:
             return "下載即執行"
+        if left_name == "base64" and any(
+            arg in {"-d", "-D", "--decode"} for arg in left[1:]
+        ) and right_name in interpreters:
+            return "解碼即執行"
+        if left_name in {"echo", "printf"} and right_name in shell_only:
+            return "管線直譯執行"
     return None
 
 
@@ -286,8 +455,9 @@ def command_is_dangerous(command: str) -> Optional[str]:
                 return name
         return None
     segments, operators = parsed
-    if substitution_rm_is_recursive_force(command):
-        return "遞迴強制刪除"
+    sub_danger = substitution_danger(command)
+    if sub_danger:
+        return sub_danger
     for segment in segments:
         name = dangerous_tokens(segment)
         if name:

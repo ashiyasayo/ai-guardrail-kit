@@ -46,20 +46,29 @@ def find_governance_policy():
 
 
 def build_reminder():
-    reminder = (
-        "【護欄提醒 · integrated-harness】\n"
-        "動手修改任何檔案前，必須先完成任務拆解：\n"
-        "1. 依 plan/decomposition.template.md 格式，寫入 .claude/plan/decomposition.md\n"
-        "   必含標記：## 已知資訊、## 缺少的資訊、【假設】、## 允許修改範圍\n"
-        "   （要改的檔案路徑務必列進『允許修改範圍』，且不得離開專案根目錄）\n"
-        "2. strict 模式下，由人類執行 approve_plan.py 核准（綁 SHA-256，60 分鐘有效）；\n"
-        "   要求核准時，必須完整照錄 hook 顯示的可複製命令（實際直譯器、腳本與專案絕對路徑），不得使用 placeholder，且不得代跑；\n"
-        "   standard／light 模式免人工核准，但拆解仍為必要。\n"
-        "3. 核准後才能寫入允許範圍內的檔案\n"
-        "4. 平台可自行決定任務分解、模型選擇與代理調度，但不得繞過人類授權、\n"
-        "   外部副作用、敏感資料、成本、驗收與失敗揭露邊界。\n"
-    )
-    for section_path in (find_reasoning_protocol(), find_governance_policy()):
+    policy_path = find_governance_policy()
+    if policy_path:
+        reminder = (
+            "【護欄提醒 · integrated-harness】\n"
+            "動手修改任何檔案前，必須先依 plan/decomposition.template.md 寫入 "
+            ".claude/plan/decomposition.md（須含：## 已知資訊、## 缺少的資訊、【假設】、## 允許修改範圍）；\n"
+            "平台可自行決定任務分解、模型選擇與代理調度，但授權、核准命令照錄與邊界見下方政策文件。\n"
+        )
+    else:
+        reminder = (
+            "【護欄提醒 · integrated-harness】\n"
+            "動手修改任何檔案前，必須先完成任務拆解：\n"
+            "1. 依 plan/decomposition.template.md 格式，寫入 .claude/plan/decomposition.md\n"
+            "   必含標記：## 已知資訊、## 缺少的資訊、【假設】、## 允許修改範圍\n"
+            "   （要改的檔案路徑務必列進『允許修改範圍』，且不得離開專案根目錄）\n"
+            "2. strict 模式下，由人類執行 approve_plan.py 核准（綁 SHA-256，60 分鐘有效）；\n"
+            "   要求核准時，必須完整照錄 hook 顯示的可複製命令（實際直譯器、腳本與專案絕對路徑），不得使用 placeholder，且不得代跑；\n"
+            "   standard／light 模式免人工核准，但拆解仍為必要。\n"
+            "3. 核准後才能寫入允許範圍內的檔案\n"
+            "4. 平台可自行決定任務分解、模型選擇與代理調度，但不得繞過人類授權、\n"
+            "   外部副作用、敏感資料、成本、驗收與失敗揭露邊界。\n"
+        )
+    for section_path in (find_reasoning_protocol(), policy_path):
         if not section_path:
             continue
         try:

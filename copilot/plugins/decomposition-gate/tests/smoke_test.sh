@@ -121,7 +121,7 @@ out=$(evt "create_file" '{"filePath":"src/main.py","content":"x"}' | python3 "$H
 check_contains "create_file 被封鎖" "$PLAN_GATE" "$out"
 
 echo "情境 6：撰寫拆解檔本身應放行（無輸出）"
-out=$(evt "create_file" "{\"filePath\":\"$WORKDIR/.github/guardrail/plan/decomposition.md\",\"content\":\"x\"}" | python3 "$HOOK")
+out=$(evt "create_file" "{\"filePath\":\"$CWD_JSON/.github/guardrail/plan/decomposition.md\",\"content\":\"x\"}" | python3 "$HOOK")
 check_empty "拆解檔寫入放行" "$out"
 
 echo "情境 7：拆解檔完整後 create_file 應放行（無輸出）"
@@ -177,6 +177,17 @@ rm -f "$PLAN_DIR/.gate_disabled"
 echo "情境 16：未知工具應放行（無輸出，決策 2A）"
 out=$(evt "some_future_tool" '{"foo":"bar"}' | python3 "$HOOK")
 check_empty "未知工具放行" "$out"
+
+echo "情境 17：子目錄偽裝路徑（含 .github/guardrail/plan/decomposition.md 子字串）應被 deny"
+rm -f "$PLAN_FILE"
+out=$(evt "create_file" '{"filePath":"foo/.github/guardrail/plan/decomposition.md","content":"x"}' | python3 "$HOOK")
+check_contains "偽裝子路徑被封鎖" "$PLAN_GATE" "$out"
+
+echo "情境 18：新版 Copilot harness 省略 tool_use_id／transcript_path 且使用 Write／Bash 時仍須正確攔截"
+out=$(printf '{"hook_event_name":"PreToolUse","session_id":"s","tool_name":"Write","tool_input":{"file_path":"src/main.py","content":"x"},"cwd":"%s"}' "$CWD_JSON" | python3 "$HOOK")
+check_contains "新版 Write 被封鎖" "$PLAN_GATE" "$out"
+out=$(printf '{"hook_event_name":"PreToolUse","session_id":"s","tool_name":"Bash","tool_input":{"command":"git status"},"cwd":"%s"}' "$CWD_JSON" | python3 "$HOOK")
+check_contains "新版 Bash 被封鎖" "$PLAN_GATE" "$out"
 
 echo
 echo "結果：$pass 通過，$fail 失敗"

@@ -247,6 +247,22 @@ from a different source; remove it before adding this source`）；`codex plugin
 ./scripts/refresh-codex-guardrail-ref vX.Y.Z
 ```
 
+Windows PowerShell 或已部署 `$CODEX_HOME/guardrail/bin` 的環境也可直接執行 `codex-runtime-manager.py`（或 Windows `.cmd` shim）的跨平台子命令：
+
+```powershell
+py -3 "$env:USERPROFILE\.codex\guardrail\bin\codex-runtime-manager.py" bootstrap
+py -3 "$env:USERPROFILE\.codex\guardrail\bin\codex-runtime-manager.py" refresh-ref vX.Y.Z
+```
+
+`install-loader` 會同時在 `$CODEX_HOME/guardrail/bin/` 部署 `.cmd` shim（`select-codex-mode.cmd`、`verify-codex-mode.cmd`、`install-codex-guardrail-loader.cmd`、`prune-codex-runtime-cache.cmd`、`uninstall-codex-guardrail.cmd`、`codex-runtime-manager.cmd`）。
+
+統一同步所有單一事實來源與 Claude copy-in／plugin 副本（維護者開發用）：
+
+```bash
+bash scripts/sync-all          # 寫入同步
+bash scripts/sync-all --check  # 只檢查是否漂移
+```
+
 沒有本機 checkout 時，或需要理解每一步實際做了什麼，才用下面完整的手動序列：
 
 ```bash
@@ -339,6 +355,13 @@ Claude `integrated-harness` 與 Codex loader 提供 `$brainstorming` 與
 或安裝完整 Superpowers plugin。`orchestration-policy.md` 不需新增對應欄位，因為技能
 路由不是授權政策。
 
+Claude `integrated-harness` 的其他技能（例如 `claude-security:claude-security`）預設要先
+完成拆解才能載入；人類可在政策檔 `## 計畫前可載入技能 Allowlist` 以反引號清單列出完整
+技能名稱，讓它們在拆解前載入。範本預設列入 `claude-security:claude-security`。這只解除
+載入這一步，技能內的 Bash、寫入、代理派工與工作流程仍受計畫、核准與 strict allowlist
+管制。專案與個人層級都沒有政策檔時，plugin 版唯讀改用內附範本（預設 `strict`），不寫入
+專案。
+
 新功能、bug 修復或可由自動化測試觀察的行為變更，會在撰寫產品程式碼前路由至
 `$test-driven-development`：先寫失敗測試並確認 RED，再最小實作；純設定、文件或產生的
 程式碼不路由。
@@ -360,6 +383,9 @@ Claude `decomposition-gate` 的 copy-in 與 marketplace 版本同樣會在 Sessi
 ## GitHub Copilot (VS Code)（實驗性，Preview）
 
 兩種模式皆採 copy-in（無 marketplace／selector），且**互斥、不得同時安裝**。
+現行 Windows PowerShell 5.1／CP950 隔離測試發現啟動器錯誤；新版 Copilot harness
+契約也尚未相容驗證，因此目前不宜依賴這些 hook 作為防護。提示詞命令式 hook 的
+輸出在新版 Copilot harness 不會被採用。
 
 `decomposition-gate`：
 
@@ -383,8 +409,8 @@ scripts/sync-copilot-hook-copies            # 套用
 scripts/sync-copilot-hook-copies --check    # 驗證無漂移
 ```
 
-VS Code 使用者設定需含 `"chat.useCustomAgentHooks": true` 與
+舊版 Local harness 的 VS Code 使用者設定需含 `"chat.useCustomAgentHooks": true` 與
 `"chat.hookFilesLocations": { ".github/hooks": true }`，改後 Reload Window。
 若 Windows 探測不到 python，設定環境變數 `GUARDRAIL_PYTHON` 指向直譯器完整路徑。
-僅 Copilot Agent mode 生效；行為與限制見
+新版 Copilot harness 尚未完成實機驗證；行為與限制見
 [`copilot/plugins/decomposition-gate/README.md`](copilot/plugins/decomposition-gate/README.md)。

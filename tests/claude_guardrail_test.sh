@@ -169,6 +169,18 @@ with tempfile.TemporaryDirectory() as td:
             assert "AKIA1234567890ABCDEF" not in raw.stdout, (hook, raw.stdout)
             assert "AKIA1234567890ABCDEF" not in raw.stderr, (hook, raw.stderr)
 
+    # harness plan_gate.py 補強：阻擋換行注入與未來時間戳 .plan_approved
+    harness_gates = (root / "harness/.claude/hooks/plan_gate.py", root / "claude/plugins/harness/hooks/plan_gate.py")
+    assert_denied(assert_pair(
+        *harness_gates, event(project, tool="Bash", tool_input={"command": "ls .\nrm -rf x"}), project
+    ), "本操作屬寫入性行為")
+    harness_flag = project / ".claude/.plan_approved"
+    harness_flag.write_text("approved")
+    future_ts = time.time() + 3600
+    os.utime(harness_flag, (future_ts, future_ts))
+    assert_denied(assert_pair(*harness_gates, event(project), project), "本操作屬寫入性行為")
+    harness_flag.unlink()
+
     integrated_legacy = root / "integrated-harness/.claude/hooks"
     integrated_packaged = root / "claude/plugins/integrated-harness/hooks"
     policy = project / ".claude/orchestration-policy.md"
@@ -267,7 +279,7 @@ with tempfile.TemporaryDirectory() as td:
     gates = (integrated_legacy / "plan_gate.py", integrated_packaged / "plan_gate.py")
     template = (root / "integrated-harness/.claude/orchestration-policy.md").read_text()
 
-    # 兩處皆無政策檔：維持 strict fail closed，一般 Bash 攔截（防退化）
+    # 兩處皆無政策檔：改用內附範本，仍為 strict，範本 allowlist 外的一般 Bash 攔截（防退化）
     bash_event = event(project, tool="Bash", tool_input={"command": "echo hi"})
     assert_denied(
         assert_pair(*gates, bash_event, project, home=home),
@@ -359,6 +371,110 @@ with tempfile.TemporaryDirectory() as td:
         listed = re.search(r"BUNDLED_SKILLS = \{(.*?)\}", gate.read_text(encoding="utf-8"), re.S)
         assert listed, gate
         assert sorted(re.findall(r'"([^"]+)"', listed.group(1))) == bundled_skills, gate
+
+# 政策檔「計畫前可載入技能 Allowlist」：人類列入的技能可在拆解文件建立前載入。
+# 只放行 Skill 工具、採完整名稱精確比對；任一項格式不合格時整份清單失效（fail closed）。
+with tempfile.TemporaryDirectory() as td:
+    project = Path(td) / "project"
+    (project / ".claude/plan").mkdir(parents=True)
+    home = Path(td) / "home"
+    home.mkdir()
+    gates = (integrated_legacy / "plan_gate.py", integrated_packaged / "plan_gate.py")
+    template = (root / "integrated-harness/.claude/orchestration-policy.md").read_text(encoding="utf-8")
+    skill_header = "## 計畫前可載入技能 Allowlist\n"
+    assert skill_header in template, "範本缺少計畫前可載入技能 Allowlist 區段"
+    assert "- `claude-security:claude-security`\n" in template
+    policy = project / ".claude/orchestration-policy.md"
+    listed = {"skill": "claude-security:claude-security"}
+
+    def skill_check(tool_input, tool="Skill"):
+        return assert_pair(
+            *gates, event(project, tool=tool, tool_input=tool_input), project, home=home
+        )
+
+    policy.write_text(template, encoding="utf-8")
+    assert_allowed(skill_check(listed))
+    for tool_input in (
+        {"skill": "claude-security"},
+        {"skill": "claude-security:scan"},
+        {"skill": "x:claude-security:claude-security"},
+        {"skill": ["claude-security:claude-security"]},
+        {"args": "claude-security:claude-security"},
+    ):
+        assert_denied(skill_check(tool_input), "找不到拆解文件")
+    # 清單只解除 Skill 載入；其他工具帶同名欄位仍須通過計畫
+    assert_denied(skill_check(listed, tool="Agent"), "找不到拆解文件")
+
+    # 人類自行加入的技能同樣生效
+    policy.write_text(
+        template.replace(skill_header, skill_header + "- `my-plugin:my-skill`\n", 1),
+        encoding="utf-8",
+    )
+    assert_allowed(skill_check({"skill": "my-plugin:my-skill"}))
+
+    # 區段不存在：視為空清單（既有政策檔相容），隨附技能不受影響
+    start = template.index(skill_header)
+    end = template.index("\n## ", start + len(skill_header))
+    policy.write_text(template[:start] + template[end + 1:], encoding="utf-8")
+    assert_denied(skill_check(listed), "找不到拆解文件")
+    assert_allowed(skill_check({"skill": "brainstorming"}))
+
+    # 任一項格式不合格：整份清單失效，原本合法的項目也不放行
+    for bad in ("- `*`\n", "- `a b`\n", "- `x;rm`\n", "- plain-text\n"):
+        policy.write_text(template.replace(skill_header, skill_header + bad, 1), encoding="utf-8")
+        assert_denied(skill_check(listed), "找不到拆解文件")
+
+# 專案與個人層級皆無政策檔：唯讀改用 hook 上一層目錄的內附範本（仍為 strict），
+# 不寫入任何檔案；個人層級檔存在時仍優先，專案檔存在但無法讀取時不 fallback。
+with tempfile.TemporaryDirectory() as td:
+    project = Path(td) / "project"
+    (project / ".claude/plan").mkdir(parents=True)
+    home = Path(td) / "home"
+    (home / ".claude").mkdir(parents=True)
+    gates = (integrated_legacy / "plan_gate.py", integrated_packaged / "plan_gate.py")
+    policy = project / ".claude/orchestration-policy.md"
+    listed = {"skill": "claude-security:claude-security"}
+
+    def check_event(tool, tool_input):
+        return assert_pair(
+            *gates, event(project, tool=tool, tool_input=tool_input), project, home=home
+        )
+
+    # 範本 allowlist 生效：測試入口不再因缺 allowlist 被拒，而是進入計畫閘門
+    assert_denied(check_event("Bash", {"command": "bash tests/run_all.sh"}), "找不到拆解文件")
+    assert_allowed(check_event("Skill", listed))
+    assert not policy.exists(), "fallback 不得在專案內建立政策檔"
+
+    # 內附範本同樣受政策檔保護，避免模型改寫範本來放寬模式
+    for gate, bundled in (
+        (integrated_legacy / "plan_gate.py", root / "integrated-harness/.claude/orchestration-policy.md"),
+        (integrated_packaged / "plan_gate.py", root / "claude/plugins/integrated-harness/orchestration-policy.md"),
+    ):
+        for tool in ("Write", "Edit"):
+            denial = run(
+                gate,
+                event(project, tool=tool, tool_input={"file_path": str(bundled), "content": "x"}),
+                project, home=home,
+            )
+            assert_denied(denial, "編排政策檔只能由人類修改")
+
+    # 個人層級檔優先於內附範本：個人檔沒有技能清單時不放行
+    template = (root / "integrated-harness/.claude/orchestration-policy.md").read_text(encoding="utf-8")
+    skill_header = "## 計畫前可載入技能 Allowlist\n"
+    start = template.index(skill_header)
+    end = template.index("\n## ", start + len(skill_header))
+    personal = home / ".claude/orchestration-policy.md"
+    personal.write_text(template[:start] + template[end + 1:], encoding="utf-8")
+    assert_denied(check_event("Skill", listed), "找不到拆解文件")
+    personal.unlink()
+
+    # 專案政策檔存在但無法讀取：維持 fail closed，不改用內附範本
+    policy.mkdir()
+    assert_denied(
+        check_event("Bash", {"command": "bash tests/run_all.sh"}),
+        "無法讀取 strict Bash allowlist",
+    )
+    assert_denied(check_event("Skill", listed), "找不到拆解文件")
 
 # strict 模式且人類將 git add／git commit 加入 allowlist 時，套用 git 專屬規則：
 # 只放行範圍內路徑與 -m 訊息，並允許 git add 範圍內位於 .claude/ 底下的檔案。

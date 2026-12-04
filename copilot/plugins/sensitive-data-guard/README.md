@@ -1,6 +1,6 @@
 # Sensitive Data Guard — GitHub Copilot (VS Code) 的敏感資料防線
 
-阻擋明文憑證寫入，並阻擋提示詞與待寫入內容中的個資。這是 `sensitive-data-guard`
+設計上檢查明文憑證、提示詞與待寫入內容中的個資。這是 `sensitive-data-guard`
 的 Copilot 移植版，與 Claude 版、Codex 版共用同一組偵測規則，但**產品行為刻意不同**
 （見下方「與 Claude／Codex 的刻意差異」）。
 
@@ -8,6 +8,11 @@
 > PreToolUse 線路已於 Phase 0 spike 實機驗證（2026-07-24）；**`UserPromptSubmit` 的
 > 阻擋輸出形狀尚未實機驗證**（見下方）。macOS / Linux 為**附帶支援、尚未於 Copilot
 > 實機驗證**。僅於 Copilot **Agent mode** 生效。
+
+> **目前仍不宜依賴此 hook 作為正式防護**：Windows `launch.ps1` 已補上 UTF-8 BOM
+> 並通過 Windows PowerShell 5.1／CP950 隔離測試；但新版 Copilot harness 契約尚未
+> 相容驗證（尚未完成 VS Code 端對端實機驗證），且其命令式提示 hook 的輸出會被忽略，
+> 不能用來阻擋提示詞。
 
 > **與 `decomposition-gate` 互斥**：兩個 Copilot 模式**不得同時安裝**。兩者都註冊
 > `PreToolUse` 且都包含 `hook_protocol.py`，同時複製進 `.github/hooks/` 會互相衝突。
@@ -19,7 +24,7 @@
 
 | 面向 | 說明 |
 | --- | --- |
-| 核心功能 | 明文憑證阻擋、待寫入內容個資阻擋、提示詞個資阻擋 |
+| 核心功能 | 設計上阻擋明文憑證與待寫入內容個資；提示詞阻擋未驗，新版 Copilot harness 不採用命令式提示 hook 輸出 |
 | 管制範圍 | **所有工具**的 `tool_input`（遞迴掃描全部字串值），以及 `UserPromptSubmit` 的 `prompt` |
 | 個資種類 | 身分證字號、手機、Email、地址、信用卡卡號、學號、護照號碼 |
 | 主要用途 | 已有自己的流程與權限控制，只想加裝敏感資料檢查 |
@@ -152,6 +157,9 @@ Reload Window 後以 Copilot `/hooks` 確認 `PreToolUse` 和 `UserPromptSubmit`
 - **`UserPromptSubmit` 阻擋輸出形狀未實機驗證**：spike 只證實輸入端可取得 `prompt`，
   未記錄「如何輸出才能真的擋下提示」。目前依已驗證的 `PreToolUse` 慣例類推，形狀集中
   於 `hook_protocol.block_prompt()` 一處。**在實機驗證前，這道防線不可宣稱有效。**
+- **新版 Copilot harness**：依[官方 hooks 文件](https://docs.github.com/en/copilot/reference/hooks-reference)，
+  命令式 `userPromptSubmitted`／`UserPromptSubmit` hook 的輸出會被忽略；不能靠此 hook
+  阻擋提示詞。這與舊版 Local harness 的契約不同。
 - **`send_to_terminal` 未納入**：是否承載可寫入內容未經驗證。
 - **Preview 機制**：VS Code Agent hooks 仍在 Preview，契約可能漂移。
 - **僅 Agent mode**：非 Agent 模式下不生效。

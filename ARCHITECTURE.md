@@ -131,6 +131,13 @@ runtime archive。Copilot 目前沒有此專案可用的 skill 載入介面，�
 skill 指引；`orchestration-policy.md` 仍只承載人類設定的授權、成本及環境邊界，避免
 把可更新的工作方法誤變成專案治理設定。
 
+例外是「計畫前可載入技能 Allowlist」：放行非隨附技能在拆解前載入，屬於授權邊界，
+因此由人類在政策檔維護，而不是寫死在 `plan_gate.py`。閘門以完整名稱精確比對，
+任一項不合格時整份失效；清單只影響 `Skill` 工具。政策檔查找順序為專案 → 個人層級 →
+hook 上一層目錄的內附範本：plugin 版即 plugin 內附範本，copy-in 版即專案政策檔本身，
+因此兩份 `plan_gate.py` 共用同一段程式碼。內附範本也列入政策檔保護集合，避免模型在
+缺檔時改寫範本來放寬模式。
+
 `subagent-driven-development` 只有在三個以上外部依賴、核心金流、權限架構或相當風險
 的資料庫遷移／跨模組重構符合隔離委派閘門時，才會自動
 銜接 `requesting-code-review`。Spec Compliance 與 Code Quality 由兩個 fresh-context
@@ -146,8 +153,9 @@ Claude 的 `PreToolUse` dispatcher 先執行秘密檢查，再執行個資遮罩
 註冊為 hooks：`exec_command`／`apply_patch` 先做秘密檢查，`apply_patch`
 另做個資遮罩，`UserPromptSubmit` 則攔截提示詞個資。
 
-Copilot 的 `PreToolUse` 依序執行秘密檢查與個資檢查，任一命中即 deny；
-`UserPromptSubmit` 只檢查個資。**Copilot 的個資採 deny 而非遮罩改寫**——遮罩依賴的
+Copilot 的 `PreToolUse` 設計上依序執行秘密檢查與個資檢查，任一命中即 deny；
+`UserPromptSubmit` 程式只檢查個資，但提示阻擋尚未實機驗證，且新版 Copilot harness
+不採用命令式提示 hook 的輸出。**Copilot 的個資採 deny 而非遮罩改寫**——遮罩依賴的
 `updatedInput` 在 VS Code 上未經實機驗證，失效時會退化成「allow 未遮罩的原始內容」，
 屬安全控制無聲失效；deny 沒有這種失敗模式。Copilot 另以遞迴掃描整個 `tool_input`
 取代欄位名對應，並將 `run_in_terminal` 納入個資涵蓋範圍（Claude 版的遮罩刻意排除
@@ -190,6 +198,11 @@ Codex／Copilot 另建版號檔案，以免產生無平台讀取、無機制同�
 偵測規則，平台接線不同，`sensitive-data-guard` 另有三項刻意的產品行為差異
 （見上方「sensitive-data-guard 資料流」）。
 
+**目前不宜依賴 Copilot hook 作為防護**：Windows PowerShell 5.1／CP950 隔離測試中，
+兩模式的啟動器分別輸出啟動器錯誤及發生解析錯誤；新版 Copilot harness 的事件、
+工具名稱與決策輸出也與現有實作不同，尚未完成實機驗證。舊版 Local harness 與
+新版 Copilot harness 的錯誤處理不可互相推論。
+
 - **執行模型**：VS Code Agent hooks（Preview）的 `PreToolUse`（`sensitive-data-guard`
   另含 `UserPromptSubmit`）→ 平台薄啟動器（`launch.ps1`／`launch.sh`）→ 單一 Python
   邏輯。來源佈局＝部署佈局：`hooks/` 整包複製到目標 repo 的 `.github/hooks/`。
@@ -210,6 +223,6 @@ Codex／Copilot 另建版號檔案，以免產生無平台讀取、無機制同�
   驗證最小欄位集（`hook_event_name`、`prompt`）。PreToolUse 擋一次工具呼叫是可恢復的；
   UserPromptSubmit 若因欄位驗證過嚴而擋掉所有提示，使用者連排除問題的提示都送不出去，
   屬不可恢復的鎖死。fail-closed 的代價必須可恢復。
-- **狀態**：Windows 主線已實機驗證，macOS／Linux 附帶未驗；僅 Copilot Agent mode 生效。
+- **狀態**：Windows 僅有 2026-07-24 舊環境實機紀錄，macOS／Linux 附帶未驗。
   `sensitive-data-guard` 的 `UserPromptSubmit` 阻擋輸出形狀尚未實機驗證，該道防線在
   驗證前不可宣稱有效；`send_to_terminal` 未納入涵蓋範圍。決策與踩坑見 `.docs/vault/`。
