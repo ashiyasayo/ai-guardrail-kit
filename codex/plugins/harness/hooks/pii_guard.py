@@ -7,7 +7,7 @@ import sys
 from typing import Any, Dict, List, Optional, Tuple
 
 from pii_patterns import RULES
-from hook_protocol import deny, validate_event
+from hook_protocol import deny, emit_json, validate_event
 
 
 def redact(text: str) -> Tuple[str, List[str]]:
@@ -64,14 +64,18 @@ def pre_tool_result(event: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 def main() -> None:
     try:
-        event = json.load(sys.stdin)
+        buf = getattr(sys.stdin, "buffer", None)
+        if buf is not None:
+            event = json.loads(buf.read().decode("utf-8"))
+        else:
+            event = json.load(sys.stdin)
     except (OSError, UnicodeError, RecursionError, TypeError, ValueError):
         deny("Invalid Codex PII hook input")
     if not isinstance(event, dict):
         deny("Invalid Codex PII hook input")
     result = prompt_result(event) if event.get("hook_event_name") == "UserPromptSubmit" else pre_tool_result(event)
     if result is not None:
-        print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
+        emit_json(result)
 
 
 if __name__ == "__main__":

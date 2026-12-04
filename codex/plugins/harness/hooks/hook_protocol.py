@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 from typing import IO, Any, Dict, NoReturn
 
@@ -29,6 +30,17 @@ _REQUIRED_NONEMPTY_STRINGS = (
     "tool_use_id",
     "turn_id",
 )
+def emit_json(result: Dict[str, Any]) -> None:
+    """以 UTF-8 位元組寫入 stdout，避免英文 Windows（cp1252）與 PYTHONUTF8=0 時失敗。"""
+    payload = json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n"
+    buf = getattr(sys.stdout, "buffer", None)
+    if buf is not None:
+        buf.write(payload.encode("utf-8"))
+        buf.flush()
+    else:
+        print(payload, end="")
+
+
 def deny(reason: str) -> NoReturn:
     """Emit a Codex PreToolUse denial and terminate successfully.
 
@@ -42,7 +54,7 @@ def deny(reason: str) -> NoReturn:
             "permissionDecisionReason": reason,
         }
     }
-    print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
+    emit_json(result)
     raise SystemExit(0)
 
 
@@ -67,7 +79,11 @@ def validate_event(event: Any) -> Dict[str, Any]:
 def load_event(stdin: IO[str]) -> Dict[str, Any]:
     """Load and minimally validate one Codex PreToolUse event, failing closed."""
     try:
-        event = json.load(stdin)
+        buf = getattr(stdin, "buffer", None)
+        if buf is not None:
+            event = json.loads(buf.read().decode("utf-8"))
+        else:
+            event = json.load(stdin)
     except (OSError, UnicodeError, RecursionError, TypeError, ValueError):
         deny("Invalid Codex hook input")
 

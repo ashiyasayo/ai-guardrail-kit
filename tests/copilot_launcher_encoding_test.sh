@@ -10,6 +10,7 @@ export PYTHONUTF8=${PYTHONUTF8:-1}
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ROOT="$ROOT" python3 - <<'PY'
+import base64
 import json
 import os
 import shutil
@@ -34,17 +35,29 @@ if not ps:
     raise SystemExit(0)
 
 
-def run_ps(command_expr: str, payload: dict, env: dict) -> dict:
+def run_ps(command_expr: str, payload: dict, env: dict, codepage: int | None = None) -> dict:
+    if codepage is None:
+        args = [ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command_expr]
+    else:
+        cmd_exe = shutil.which("cmd.exe")
+        assert cmd_exe, "cmd.exe unavailable for codepage verification"
+        encoded = base64.b64encode(command_expr.encode("utf-16-le")).decode("ascii")
+        ps_exec = ps if " " not in ps else Path(ps).name
+        args = [
+            cmd_exe,
+            "/c",
+            f"chcp {codepage} >nul && {ps_exec} -NoProfile -ExecutionPolicy Bypass -EncodedCommand {encoded}",
+        ]
     proc = subprocess.run(
-        [ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command_expr],
+        args,
         input=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
         capture_output=True,
         env=env,
         check=False,
     )
-    assert proc.returncode == 0, (command_expr, proc.returncode, proc.stderr.decode("utf-8", "replace"))
+    assert proc.returncode == 0, (command_expr, codepage, proc.returncode, proc.stderr.decode("utf-8", "replace"))
     stdout = proc.stdout.decode("utf-8").strip()
-    assert stdout, f"empty stdout (fail-open risk) for {command_expr}"
+    assert stdout, f"empty stdout (fail-open risk) for {command_expr} (codepage={codepage})"
     return json.loads(stdout)
 
 
@@ -96,5 +109,15 @@ with tempfile.TemporaryDirectory() as td:
     assert sdg_prompt_out["permissionDecision"] == "deny", sdg_prompt_out
     assert "Personal data blocked:" in sdg_prompt_out["permissionDecisionReason"], sdg_prompt_out
 
-print("PASS: Copilot launch.ps1 UTF-8 BOM and PowerShell execution checks")
+    if shutil.which("cmd.exe"):
+        dg_cp65001 = run_ps(f"& '{dg_launcher}'", dg_event, env, codepage=65001)["hookSpecificOutput"]
+        assert dg_cp65001["permissionDecision"] == "deny", dg_cp65001
+        assert "Plan gate:" in dg_cp65001["permissionDecisionReason"], dg_cp65001
+
+        sdg_cp65001 = run_ps(f"& '{sdg_launcher}' sensitive_data_guard.py PreToolUse", sdg_pre_event, env, codepage=65001)["hookSpecificOutput"]
+        assert sdg_cp65001["hookEventName"] == "PreToolUse", sdg_cp65001
+        assert sdg_cp65001["permissionDecision"] == "deny", sdg_cp65001
+        assert "Secret blocked:" in sdg_cp65001["permissionDecisionReason"], sdg_cp65001
+
+print("PASS: Copilot launch.ps1 UTF-8 BOM, CP65001, and PowerShell execution checks")
 PY

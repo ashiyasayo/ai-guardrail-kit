@@ -18,6 +18,17 @@ Windows PowerShell 5.1.26100.9818、系統預設編碼 CP950；以合成事件�
 兩份啟動器皆為未帶 BOM 的 UTF-8；不得只用 Python smoke test 推論 Windows 啟動器
 正常。失敗訊息必須比對原因，避免把啟動器錯誤誤判為正確攔截。
 
+### 補充陷阱：Windows CP65001（`chcp 65001`）下 `.NET Process.StandardInput` 前置 BOM
+
+在 GitHub Actions `windows-latest`（主控台代碼頁 65001 / UTF-8）實測發現，即使 `launch.ps1`
+以 `[Console]::OpenStandardInput()` 讀取原始位元組，若未先設定無 BOM 的
+`[Console]::InputEncoding`，.NET Framework 4.8 `Process::Start($psi)` 在建立
+`StandardInput` StreamWriter 時會繼承帶 BOM 的 `UTF8Encoding`，導致子程序
+`stdin.buffer` 開頭多出 `\xef\xbb\xbf`，進而讓 Python `json.loads()` 失敗並回傳
+`Invalid Copilot hook input (PreToolUse)`。在 `launch.ps1` 開頭加上
+`try { [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false) } catch {}`
+可消除前置 BOM。
+
 ## 新版 Copilot harness
 
 [VS Code 文件](https://code.visualstudio.com/docs/agent-customization/hooks)區分舊 Local

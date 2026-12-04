@@ -45,9 +45,10 @@ All notable changes to this project are documented in this file.
   - `plan_gate.py`：Claude `harness` 補上換行／萬用字元檢查（`\n\r*?[]`）並拒絕未來時間戳
     `.plan_approved`；Codex `integrated-harness` 於 `standard`/`light` 模式補強 `Bash` 寫入
     `.codex/guardrail/` 管理目錄之攔截。
-- 修正 Copilot 兩模式 Windows 啟動器 `launch.ps1` 的 UTF-8 BOM 編碼（已通過 Windows
-  PowerShell 5.1／CP950 隔離測試）；同步更新 `README.md` 與 Copilot 模式 README 的相容性
-  警告文字，保留新版 Copilot harness 契約與 VS Code 端對端／macOS／Linux 尚未實機驗證之限制。
+- 修正 Copilot 兩模式 Windows 啟動器 `launch.ps1` 的 UTF-8 BOM 編碼與 CP65001 環境下
+  `.NET Process.StandardInput` 前置 BOM 問題（已在 Windows PowerShell 5.1／CP950／
+  CP65001 驗證）；同步更新 `README.md` 與 Copilot 模式 README 的相容性警告文字，保留
+  新版 Copilot harness 契約與 VS Code 端對端／macOS／Linux 尚未實機驗證之限制。
 - 同步 `integrated-harness/.claude/orchestration-policy.md` 與 plugin 副本並加入逐位元組一致性
   檢查；清理 `scripts/codex-runtime-manager.py` 重複函式、移除過時未使用的
   `scripts/codex-mode-lib.sh`，並為 `scripts/build-codex-runtime-archives.py` 加入 `--ref`
@@ -83,7 +84,9 @@ All notable changes to this project are documented in this file.
     `decomposition_gate.py` 納入新版 `Write`/`Edit`/`MultiEdit`/`Bash` 工具名。
   - Codex Loader 與維護工具：`LOADER_VERSION` 升至 `1.1.0`、在 `$CODEX_HOME/guardrail/bin/`
     部署 Windows `.cmd` shims、於 `codex-runtime-manager.py` 新增跨平台 `refresh-ref` 與
-    `bootstrap` 子命令；新增 `scripts/sync-all` 與 `tests/sync_all_test.sh` 統一守護全部
+    `bootstrap` 子命令；將 Codex hooks（`hook_protocol.py`、`pii_guard.py`、`session_start.py`）
+    改為明確 UTF-8 stdio 以免英文 Windows（`cp1252`）+ `PYTHONUTF8=0` 時 `UnicodeEncodeError`；
+    新增 `scripts/sync-all` 與 `tests/sync_all_test.sh` 統一守護全部
     副本；更新 `harness/README.md`、標記 `harness/fable-orchestrator-prompt.md` EOL，並於
     `integrated-harness/tests/smoke_test.sh` 補上 `v0.16.0` skill allowlist 測試。
 

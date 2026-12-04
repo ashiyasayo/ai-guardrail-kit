@@ -3,21 +3,21 @@
   "release": {
     "source": "https://github.com/ashiyasayo/ai-guardrail-kit",
     "ref": "v0.16.0",
-    "runtime_version": "v0.16.0+db103225"
+    "runtime_version": "v0.16.0+145af5ee"
   },
   "modes": {
     "decomposition-gate": {
       "archive_path": "codex/runtime-archives/codex-runtime-decomposition-gate.tar.gz",
-      "archive_sha256": "60bde65534b90c61f1ecb67a4a09dadc60a1105f76e4fecbbeb86f963f391793",
-      "archive_size": 2748,
+      "archive_sha256": "26b9665243d11c9188ae54bcc2503a89e7daf14b32fe1654674a01dfba5cff63",
+      "archive_size": 2950,
       "entrypoints": {
         "pretool.decomposition": "hooks/decomposition_gate.py"
       }
     },
     "sensitive-data-guard": {
       "archive_path": "codex/runtime-archives/codex-runtime-sensitive-data-guard.tar.gz",
-      "archive_sha256": "1020b5d958af5f5aca3f437d8ec743a275be31d465a57e9ac28e3dd1f3e98ba9",
-      "archive_size": 10675,
+      "archive_sha256": "b17013c55b003b122a90a34b0c782c528942006e17d00132b6ffefab36181119",
+      "archive_size": 10898,
       "entrypoints": {
         "pretool.security": "hooks/block_secrets.py",
         "pretool.pii": "hooks/pii_guard.py",
@@ -26,8 +26,8 @@
     },
     "harness": {
       "archive_path": "codex/runtime-archives/codex-runtime-harness.tar.gz",
-      "archive_sha256": "f2787ff2d12bfc17c803b6a29a42c4b0c9abc17be92509324942f5a80cfab492",
-      "archive_size": 14117,
+      "archive_sha256": "f91ba87c5ae76b6d602498179ea456f7caed3de474e7032b1c25f2dc897355af",
+      "archive_size": 14340,
       "entrypoints": {
         "pretool.plan": "hooks/plan_gate.py",
         "pretool.security": "hooks/security_guard.py",
@@ -37,8 +37,8 @@
     },
     "integrated-harness": {
       "archive_path": "codex/runtime-archives/codex-runtime-integrated-harness.tar.gz",
-      "archive_sha256": "79a98a5b39d372c3c7cc983a18826b5701cc38668b906d332b8618b164f7c34d",
-      "archive_size": 19212,
+      "archive_sha256": "18ee686bd77e959e1b3c8ebf347bc64f1bfaea5881b58b9dbcda94417cb05736",
+      "archive_size": 19493,
       "entrypoints": {
         "pretool.plan": "hooks/plan_gate.py",
         "pretool.security": "hooks/security_guard.py",

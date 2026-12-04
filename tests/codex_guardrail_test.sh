@@ -254,9 +254,9 @@ def run(hook, data, home=None, global_default=False, python_utf8=None):
     if global_default: env["AI_GUARDRAIL_GLOBAL_DEFAULT"] = "1"
     if python_utf8 is not None:
         env["PYTHONUTF8"] = "1" if python_utf8 else "0"
-    # 子程序關閉 UTF-8 mode 時，Windows stdout 會使用 ANSI code page；若父程序仍以
-    # UTF-8 解碼，測試會在讀取中文拒絕原因時失敗，而非驗證 hook 行為。
-    encoding = "mbcs" if os.name == "nt" and python_utf8 is False else "utf-8"
+    # 即便關閉 UTF-8 mode（PYTHONUTF8=0）且位於非 CJK Windows locale（如 cp1252），
+    # Codex hooks 仍必須以明確 UTF-8 位元組輸出合法 JSON，不得退回系統 code page。
+    encoding = "utf-8"
     proc = subprocess.run([sys.executable, str(hook)], input=json.dumps(data), text=True,
                           encoding=encoding, capture_output=True, env=env)
     assert proc.returncode == 0, (hook, proc.stderr)
