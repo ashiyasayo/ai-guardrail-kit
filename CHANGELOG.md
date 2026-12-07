@@ -8,6 +8,21 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Security
+
+- Claude 四個模式補上 `PowerShell` 工具缺口。原本只有 `Bash` 受命令檢查，PowerShell 可繞過：
+  - `harness`（plugin `0.7.4` → `0.7.5`，含 copy-in）與 `integrated-harness`（plugin `0.9.5` →
+    `0.9.6`，含 copy-in）：`block_dangerous_commands.py` 一律拒絕 PowerShell，已核准與排程任務
+    皆不豁免。原本 integrated-harness 在核准生效後，PowerShell 不受紅線、核准紀錄與 strict
+    allowlist 限制；harness 的 matcher 則完全沒有 PowerShell。**行為變更**：這兩個模式下的
+    PowerShell 命令須改用 Bash 工具（例如 `pwsh -File <script>.ps1`）。
+  - `decomposition-gate`（plugin `0.3.2` → `0.3.3`，含 copy-in）：PowerShell 一律視為寫入，
+    拆解完成前攔截；命令提及 `.gate_disabled` 時一律攔截。
+  - `sensitive-data-guard`（plugin `0.2.1` → `0.2.2`）：matcher 加入 PowerShell，PowerShell
+    命令中的明文憑證同樣攔截。
+  - Codex 不受影響：hook 只會收到 `Bash`／`exec_command`／`apply_patch`，沒有獨立的
+    PowerShell 工具名。Copilot（Preview）未納入本次範圍。
+
 ## [0.16.0] - 2026-12-03
 
 ### Added

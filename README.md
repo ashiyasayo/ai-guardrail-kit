@@ -363,7 +363,7 @@ hook，才可選擇在 VS Code 設定移除 `chat.hookFilesLocations[".github/ho
 
 | `sensitive-data-guard` 功能 | Claude | Codex |
 | --- | --- | --- |
-| 明文秘密／憑證阻擋 | `Write`／`Edit`／`MultiEdit`／`NotebookEdit`／`Bash` | `exec_command`／`apply_patch` |
+| 明文秘密／憑證阻擋 | `Write`／`Edit`／`MultiEdit`／`NotebookEdit`／`Bash`／`PowerShell` | `exec_command`／`apply_patch` |
 | 提示文字個資阻擋 | `UserPromptSubmit` | `UserPromptSubmit` |
 | 寫入內容個資去識別化 | 四種寫入工具的文字欄位 | `apply_patch` 的受支援文字欄位 |
 | 個資種類 | 身分證、手機、Email、地址、信用卡、學號、護照 | 同 Claude |
@@ -403,6 +403,7 @@ SDG 的完整能力已獨立列於上表。
 | `standard` 行為 | — | — | 拆解＋範圍，免人工核准 | — | — | 拆解＋範圍，免人工核准 |
 | `light` 行為 | — | — | 只要求基本拆解；免範圍與人工核准 | — | — | 只要求基本拆解；免範圍與人工核准 |
 | 子代理委派（`Agent`／`Task` 等非 Bash、非檔案寫入類工具） | — | — | `plan_gate.py` 依 `tool_name` 攔截，不區分呼叫來源（含 slash command 間接觸發）：不在 `PRE_PLAN_SAFE_TOOLS` 白名單者，`strict` 需拆解文件＋60 分鐘內人工核准才放行；`standard`／`light` 只需拆解文件存在即可放行。例外：`Skill` 載入本套件隨附的五個工作流技能（固定名單，不帶前綴或 `integrated-harness:` 前綴）可在拆解前放行，其他技能不適用；不帶前綴的同名技能若來自其他來源也會被放行，載入後的寫入與派工仍受閘門管制 | — | — | 同一機制是否涵蓋 Codex 端子代理／委派工具尚未查證，暫缺 |
+| Claude `PowerShell` 工具 | 一律視為寫入，須先完成拆解；不得提及 `.gate_disabled` | 一律拒絕（含已核准、排程任務），改用 Bash 工具 | 同 H | — | — | — |
 | 永久危險命令阻擋 | — | 有 | 有 | — | 有 | 有 |
 | 危險命令涵蓋 | — | 毀滅性刪除、force push、下載即執行、`find -exec`、命令替換等 | 同 H | — | 與 Claude 對齊的 token 化判定＋regex fallback | 同 H |
 | 明文秘密／憑證阻擋 | — | 有 | 有 | — | 有 | 有 |

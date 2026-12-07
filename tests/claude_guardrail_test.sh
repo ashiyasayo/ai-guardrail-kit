@@ -122,6 +122,10 @@ with tempfile.TemporaryDirectory() as td:
         assert_pair(legacy_dg, packaged_dg, event(project), project),
         "找不到拆解產出物",
     )
+    # PowerShell 不解析寫入意圖，一律視為寫入（fail closed）
+    powershell = event(project, tool="PowerShell", tool_input={"command": "Get-ChildItem"})
+    for fragment in ("找不到拆解產出物", "powershell-tool"):
+        assert_denied(assert_pair(legacy_dg, packaged_dg, powershell, project), fragment)
     plan = project / ".claude/plan/decomposition.md"
     plan.write_text("## 已知資訊\n## 缺少的資訊\n")
     assert_denied(
@@ -130,6 +134,20 @@ with tempfile.TemporaryDirectory() as td:
     )
     plan.write_text("## 已知資訊\n## 缺少的資訊\n【假設】none\n")
     assert_allowed(assert_pair(legacy_dg, packaged_dg, event(project), project))
+    assert_allowed(assert_pair(legacy_dg, packaged_dg, powershell, project))
+    # 拆解完成後，PowerShell 仍不得自建逃生口
+    bypass = event(project, tool="PowerShell", tool_input={
+        "command": "New-Item .claude/plan/.gate_disabled",
+    })
+    assert_denied(assert_pair(legacy_dg, packaged_dg, bypass, project), ".gate_disabled")
+    # 註冊契約：DG 兩份設定與 SDG plugin 的 PreToolUse matcher 都須涵蓋 PowerShell
+    for relative in (
+        "decomposition-gate/.claude/settings.json",
+        "claude/plugins/decomposition-gate/hooks/hooks.json",
+        "claude/plugins/sensitive-data-guard/hooks/hooks.json",
+    ):
+        groups = json.loads((root / relative).read_text(encoding="utf-8"))["hooks"]["PreToolUse"]
+        assert any("PowerShell" in group.get("matcher", "").split("|") for group in groups), relative
 
     # 兩種模式此時的攔截原因不同：harness 缺核准旗標，integrated-harness 另要求
     # 拆解含 `## 允許修改範圍` 標記（此處尚未加入），故分別比對各自的原因。

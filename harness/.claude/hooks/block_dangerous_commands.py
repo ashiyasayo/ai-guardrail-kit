@@ -3,10 +3,12 @@
 block_dangerous_commands.py — 危險指令攔截 hook（對應 ORCHESTRATOR.md E 章節：必問清單的硬性底線）
 
 事件：PreToolUse
-matcher：Bash
+matcher：Bash|PowerShell
 
 行為：
 - 攔截毀滅性 Bash 指令：無論計畫是否已核准，這類操作永遠須由人類親自執行
+- PowerShell 工具一律攔截：紅線與核准旗標檢查只涵蓋 Bash，PowerShell 的求值路徑
+  無法以同一套規則可靠判斷；放在本腳本而非 plan_gate，是因為排程任務只豁免 plan_gate
 - 與 plan_gate.py 的分工：plan_gate 管「未核准的一般寫入」，
   本腳本管「即使核准也不准模型執行」的紅線操作
 - 先以 shlex 正規化命令（消耗 sudo/env/command 等 wrapper 與 git 全域選項），
@@ -358,6 +360,11 @@ def _dangerous_command(command: str) -> Optional[str]:
 
 def check(hook_input: dict) -> Optional[str]:
     """回傳攔截原因；None 表示放行。供 guard.py 匯入，不做任何 I/O。"""
+    if hook_input.get("tool_name") == "PowerShell":
+        return (
+            "PowerShell 工具攔截：本模式不開放 PowerShell 工具，因為紅線與核准旗標檢查只涵蓋 Bash。"
+            "請改用 Bash 工具執行（例如 `pwsh -File <script>.ps1`、`dotnet test`），讓命令經過完整檢查。"
+        )
     if hook_input.get("tool_name") != "Bash":
         return None
 

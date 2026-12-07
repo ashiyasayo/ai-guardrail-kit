@@ -2,7 +2,7 @@
 """
 PreToolUse hook: Decomposition Gate for the Deep-and-Broad Reasoning Protocol.
 
-封鎖寫入類工具與具寫入意圖的 Bash 指令，
+封鎖寫入類工具、具寫入意圖的 Bash 指令與所有 PowerShell 工具呼叫，
 直到「第一階段拆解」產出物存在且包含必要標記。
 搭配 CLAUDE.md 的拆解閘門（decomposition gate）流程使用。
 
@@ -104,7 +104,7 @@ def targets_bypass_file(tool_name: str, tool_input: dict) -> bool:
     if tool_name in GATED_TOOLS:
         path = extract_tool_target_path(tool_input)
         return bool(path) and GATE_BYPASS_BASENAME in path.replace("\\", "/")
-    if tool_name == "Bash":
+    if tool_name in ("Bash", "PowerShell"):
         command = tool_input.get("command", "")
         return isinstance(command, str) and GATE_BYPASS_BASENAME in command
     return False
@@ -264,6 +264,10 @@ def main() -> None:
         matched_rule = detect_bash_write_intent(command, project_dir)
         if matched_rule is None:
             sys.exit(0)
+    elif tool_name == "PowerShell":
+        # WRITE_INTENT_PATTERNS 依 Bash 語法撰寫，無法可靠辨識 PowerShell 的寫入
+        # （Set-Content、Out-File、Copy-Item 等），因此一律視為寫入（fail closed）
+        matched_rule = "powershell-tool"
     else:
         # 其他工具直接放行（不做任何決策，走正常權限流程）
         sys.exit(0)

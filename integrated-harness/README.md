@@ -151,6 +151,8 @@ cp your-project/.claude/plan/decomposition.template.md \
 - 所有 deny 均使用結構化 `hookSpecificOutput.permissionDecision` 回覆。
 - `plan_gate.py` 會比對目前支援檔案工具的核准紀錄與政策檔路徑並拒絕修改；
   Bash 命令直接出現 `.plan_approved`，或非唯讀 Bash 直接出現 `.claude` 時會攔截。
+- Claude `PowerShell` 工具一律由 `block_dangerous_commands.py` 拒絕（含已核准與排程任務），
+  因為紅線、核准紀錄與 strict allowlist 檢查只涵蓋 Bash；命令須改走 Bash 工具。
 - 未知或新增工具不會自動受到同等保護；必須另行檢查 matcher、tool input／path schema、
   permissions 與 hook 支援。
 - 唯讀 Bash 以 shell token 與 allowlist 判斷，不使用模糊的字串前綴。

@@ -16,7 +16,7 @@ SessionStart 會載入協定，依任務風險調整分析、進度播報、suba
 | 面向 | 說明 |
 | --- | --- |
 | 核心功能 | 檢查 `.claude/plan/decomposition.md` 是否存在，並包含已知資訊、缺少資訊與假設標記 |
-| 管制範圍 | Write、Edit、MultiEdit、NotebookEdit，以及可辨識出寫入意圖的 Bash |
+| 管制範圍 | Write、Edit、MultiEdit、NotebookEdit、可辨識出寫入意圖的 Bash，以及所有 PowerShell 工具呼叫 |
 | 放行條件 | 拆解文件通過最低格式檢查；唯讀操作及拆解文件本身的建立不受阻擋 |
 | 主要用途 | 將「先分析、後實作」從提示文字提升為可執行的 Claude Code PreToolUse 關卡 |
 | 適用情境 | 個人開發、教學、PoC，或只想強制留下任務拆解但不需要人工逐次核准的專案 |
@@ -36,6 +36,7 @@ PreToolUse hook 把思考協定第一階段（拆解）變成進入實作的必�
 
 - 拆解產出物 `.claude/plan/decomposition.md` 不存在或不完整 → 封鎖 Write/Edit/MultiEdit/NotebookEdit
 - **Bash 指令具寫入意圖時同樣受管制**（重導向寫檔、rm/mv/cp/mkdir/touch、sed -i）；唯讀 Bash 指令（grep、ls、curl 等）不受影響，Claude 仍能自由蒐集資訊
+- **PowerShell 工具一律視為寫入**：寫入意圖規則依 Bash 語法撰寫，無法可靠辨識 PowerShell 的寫入，因此拆解完成前所有 PowerShell 呼叫都會被攔截；命令提及 `.gate_disabled` 時一律攔截
 - 針對 `.claude/plan/` 目錄的操作（含 Bash 複製範本）一律放行，避免「雞生蛋」問題
 - 撰寫拆解檔本身一律放行
 

@@ -69,9 +69,9 @@ def assert_denied_json(result, keyword):
 
 # --- 註冊契約：四個設定檔都只註冊 guard.py 一條 PreToolUse 規則 ---
 REGISTRATIONS = (
-    ("harness/.claude/settings.json", "Write|Edit|MultiEdit|NotebookEdit|Bash"),
+    ("harness/.claude/settings.json", "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell"),
     ("integrated-harness/.claude/settings.json", "*"),
-    ("claude/plugins/harness/hooks/hooks.json", "Write|Edit|MultiEdit|NotebookEdit|Bash"),
+    ("claude/plugins/harness/hooks/hooks.json", "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell"),
     ("claude/plugins/integrated-harness/hooks/hooks.json", "*"),
 )
 for relative, matcher in REGISTRATIONS:
@@ -119,6 +119,12 @@ with tempfile.TemporaryDirectory() as td:
         # 已核准：唯讀指令與一般寫入放行
         assert_allowed(run(guard, fixture("allow.json", project), project))
         assert_allowed(run(guard, event(project), project))
+        # PowerShell 工具一律拒絕：已核准與排程任務皆不豁免，避免繞過紅線與核准旗標保護
+        powershell = event(project, "PowerShell", {"command": "Get-ChildItem"})
+        assert_denied_json(run(guard, powershell, project), "PowerShell 工具攔截")
+        assert_denied_json(run(
+            guard, powershell, project, extra_env={"CLAUDE_SCHEDULED_TASK": "1"},
+        ), "PowerShell 工具攔截")
         # 模型不得操作核准旗標
         assert_denied_json(run(guard, event(
             project, "Bash", {"command": "touch .claude/.plan_approved"}), project), "計畫閘門")
@@ -146,6 +152,13 @@ with tempfile.TemporaryDirectory() as td:
         # 拆解完成且已核准：範圍內寫入與唯讀指令放行
         assert_allowed(run(guard, event(project), project))
         assert_allowed(run(guard, fixture("allow.json", project), project))
+        # PowerShell 工具一律拒絕：即使命令形式符合 strict allowlist、已核准或為排程任務
+        for command in ("Get-ChildItem", "dotnet test"):
+            powershell = event(project, "PowerShell", {"command": command})
+            assert_denied_json(run(guard, powershell, project), "PowerShell 工具攔截")
+            assert_denied_json(run(
+                guard, powershell, project, extra_env={"CLAUDE_SCHEDULED_TASK": "1"},
+            ), "PowerShell 工具攔截")
         # 危險指令：不因核准而豁免
         assert_denied_json(run(guard, fixture("dangerous-command.json", project), project), "危險指令攔截")
         # 憑證寫入：dispatcher 順序上，憑證檢查先於範圍檢查，且憑證值不得外洩
