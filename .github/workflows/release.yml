@@ -67,7 +67,21 @@ jobs:
 
           Changelog: https://github.com/${GITHUB_REPOSITORY}/blob/$commit/CHANGELOG.md
           EOF
-          gh release create "$RELEASE_TAG" \
-            --verify-tag \
-            --title "$RELEASE_TAG" \
-            --notes-file release-notes.md
+          # 可安全重跑：Release 已存在時不再建立。內文已含可信 SHA 就不變更；
+          # 缺少或不符（例如手動建立）就以可信內文覆寫，讓 trust anchor 一律正確。
+          # view 因權限或網路失敗時會進入建立分支，create 同樣失敗，步驟不會誤報成功。
+          if existing_body="$(gh release view "$RELEASE_TAG" --json body --jq .body)"; then
+            if grep -qF "$commit" <<<"$existing_body"; then
+              echo "Release $RELEASE_TAG already publishes trusted commit $commit; nothing to do."
+            else
+              echo "Release $RELEASE_TAG exists without trusted commit $commit; rewriting notes."
+              gh release edit "$RELEASE_TAG" \
+                --title "$RELEASE_TAG" \
+                --notes-file release-notes.md
+            fi
+          else
+            gh release create "$RELEASE_TAG" \
+              --verify-tag \
+              --title "$RELEASE_TAG" \
+              --notes-file release-notes.md
+          fi
