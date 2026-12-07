@@ -131,7 +131,9 @@ git push origin vX.Y.Z
 `Immutable runtime identity`。不得手動從 manifest 複製 commit，也不得手動建立同名 Release。
 若 tag 已推送但自動 workflow 失敗，修正 workflow 並合併後，可從 `main` 手動重跑既有 tag：
 `gh workflow run release.yml --ref main -f tag=vX.Y.Z`；workflow 會再次驗證 annotated tag、
-合併狀態與完整回歸，再建立 Release。
+合併狀態與完整回歸，再發布 Release。由 tag push 觸發而失敗的那次執行不要按 Re-run：它會沿用
+tag commit 上的舊 workflow。發布步驟可安全重跑：Release 不存在時建立；已存在且內文含同一個 40 位 SHA 時不變更；
+已存在但內文缺少或不符時，以 workflow 產生的可信內文覆寫。
 
 repository 管理者必須在 GitHub 建立受保護的 GitHub Environment `release`，限制可部署的
 tag pattern 為 `v*.*.*`，並依組織政策要求 reviewer。Release 頁面是 manifest 之外的
