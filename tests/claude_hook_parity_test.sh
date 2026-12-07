@@ -133,6 +133,22 @@ for label, command, expect_deny in DANGER_CASES:
         if got != expect_deny:
             failures.append(f"danger/{name}: {label} 預期 {'攔截' if expect_deny else '放行'}，實際相反")
 
+# --- PowerShell 工具：H／IH 一律攔截（含唯讀與 allowlist 形式），判定須一致 ---
+for command in ("Get-ChildItem", "dotnet test", "Remove-Item -Recurse -Force C:\\temp\\x"):
+    event = {"tool_name": "PowerShell", "tool_input": {"command": command}}
+    for name, module in (("harness", harness_danger), ("integrated", integrated_danger)):
+        reason = module.check(event)
+        if reason is None or "PowerShell 工具攔截" not in reason:
+            failures.append(f"danger/{name}: PowerShell `{command}` 預期以 PowerShell 工具攔截，實際：{reason}")
+
+# --- sensitive-data-guard：PowerShell 命令中的憑證同樣攔截 ---
+powershell_secret = {
+    "tool_name": "PowerShell",
+    "tool_input": {"command": "$env:SLACK_TOKEN = 'xoxb-" + "1234567890-abcdef'"},
+}
+if not verdict(sensitive_secrets, powershell_secret):
+    failures.append("secrets/sensitive: PowerShell 命令內 Slack Token 預期攔截，實際放行")
+
 if failures:
     print("\n".join(failures), file=sys.stderr)
     raise SystemExit(1)

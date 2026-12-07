@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse hook：無論是否核准，一律攔截紅線 Bash 指令。"""
+"""PreToolUse hook：無論是否核准，一律攔截紅線 Bash 指令與 PowerShell 工具。"""
 import json
 import os
 import re
@@ -7,6 +7,11 @@ import shlex
 import sys
 from typing import Optional
 
+POWERSHELL_DENY_REASON = (
+    "PowerShell 工具攔截：本模式不開放 PowerShell 工具，因為紅線、核准旗標與 allowlist "
+    "檢查只涵蓋 Bash。請改用 Bash 工具執行（例如 `pwsh -File <script>.ps1`、`dotnet test`），"
+    "讓命令經過完整檢查。"
+)
 SHELL_OPERATORS = {";", "&", "&&", "|", "||"}
 PROTECTED_BRANCHES = {"main", "master", "prod"}
 RAW_RM_PATTERN = re.compile(
@@ -474,6 +479,11 @@ def matched_rule(data: dict) -> Optional[str]:
 
 def check(data: dict) -> Optional[str]:
     """回傳攔截原因；None 表示放行。供 guard.py 匯入，不做任何 I/O。"""
+    # PowerShell 的 ()、$()、@()、& 等求值路徑無法以 Bash 規則可靠判斷，紅線、核准旗標
+    # 與 strict allowlist 都只針對 Bash；放在本檢查而非 plan_gate，是因為排程任務會豁免
+    # plan_gate，但不會豁免紅線檢查。
+    if data.get("tool_name") == "PowerShell":
+        return POWERSHELL_DENY_REASON
     name = matched_rule(data)
     if name is None:
         return None
