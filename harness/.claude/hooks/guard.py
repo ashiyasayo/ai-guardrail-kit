@@ -3,7 +3,7 @@
 guard.py — PreToolUse 統一進入點：一次啟動直譯器，依序執行下列檢查。
 
 事件：PreToolUse
-matcher：Write|Edit|MultiEdit|NotebookEdit|Bash
+matcher：Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell
 
 檢查順序（首個攔截即生效）：
 1. block_dangerous_commands — 紅線指令，不因核准而豁免

@@ -10,7 +10,7 @@
 | --- | --- |
 | 核心功能 | 未取得人類核准時，只允許保守白名單中的唯讀 Bash；一般寫入與其他 Bash 均攔截 |
 | 人類控制 | 人類以 `.claude/.plan_approved` 表示核准，旗標預設有效 60 分鐘 |
-| 安全防線 | 掃描即將寫入的憑證樣式，並永久攔截毀滅性或高風險 Bash 指令 |
+| 安全防線 | 掃描即將寫入的憑證樣式，並永久攔截毀滅性或高風險 Bash 指令；Claude `PowerShell` 工具一律拒絕（含已核准與排程任務），命令須改走 Bash 工具 |
 | 個資防線 | 使用者提交提示時偵測疑似個資（身分證字號、手機、Email、地址、信用卡卡號、學號、護照號碼），整段阻擋並提示改以去識別化內容重送；寫入類工具偵測到疑似個資時則自動去識別化改寫後放行 |
 | 主要用途 | 為已有計畫／編排規範的專案補上確定性的施作授權與安全底線 |
 | 適用情境 | 需要人工先核准再修改，或要為 orchestrator 與 subagent 套用共同 hook 的團隊專案 |
@@ -24,7 +24,7 @@
 
 | 檔案 | 事件／類型 | 職責 |
 | --- | --- | --- |
-| `guard.py` | PreToolUse / `Write\|Edit\|MultiEdit\|NotebookEdit\|Bash` | 統一進入點：一次啟動直譯器，依序執行下列四道檢查（前三道首個攔截即生效，deny 以 `hookSpecificOutput` JSON 輸出；輸入異常時仍 stderr + exit 2 fail closed），降低每次工具呼叫的啟動開銷 |
+| `guard.py` | PreToolUse / `Write\|Edit\|MultiEdit\|NotebookEdit\|Bash\|PowerShell` | 統一進入點：一次啟動直譯器，依序執行下列四道檢查（前三道首個攔截即生效，deny 以 `hookSpecificOutput` JSON 輸出；輸入異常時仍 stderr + exit 2 fail closed），降低每次工具呼叫的啟動開銷 |
 | `plan_gate.py` | 檢查模組（亦可獨立執行） | 未經核准攔截寫入性操作；唯讀白名單放行；禁止模型操作核准旗標 |
 | `block_secrets.py` | 檢查模組（亦可獨立執行） | 攔截疑似 API Key、Token、密碼、私鑰與含密碼的連線字串 |
 | `block_dangerous_commands.py` | 檢查模組（亦可獨立執行） | 攔截刪除、毀損資料庫、破壞 Git 歷史、停用安全服務等紅線操作 |
