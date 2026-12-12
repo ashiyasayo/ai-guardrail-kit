@@ -418,8 +418,8 @@ with tempfile.TemporaryDirectory() as td:
     assert_allowed(skill_check({"skill": "codex:security"}))
     assert_allowed(skill_check({"command": "rg -n 'eval|exec' ."}, tool="Bash"))
     assert_allowed(skill_check({"command": "nl -ba a.py | sed -n '1,50p'"}, tool="Bash"))
-    assert_denied(skill_check({"command": "rg x | tee out"}, tool="Bash"), "找不到拆解文件")
-    assert_denied(skill_check({"command": "sed -n '1w out' a"}, tool="Bash"), "找不到拆解文件")
+    assert_denied(skill_check({"command": "rg x | tee out"}, tool="Bash"), "strict 模式禁止一般 Bash")
+    assert_denied(skill_check({"command": "sed -n '1w out' a"}, tool="Bash"), "strict 模式禁止一般 Bash")
     for tool_input in (
         {"skill": "claude-security"},
         {"skill": "claude-security:scan"},
