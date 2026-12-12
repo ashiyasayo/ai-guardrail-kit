@@ -117,14 +117,13 @@ Codex 三種 scope 的 selector 如下：`project` 是
 新增 `verify-codex-mode <mode> --scope <scope> --diagnose [project-dir]` 可檢查
 有效 selector、loader 與事件接線；不代表宿主已信任或執行 hooks。
 
-需要核准的操作由人類在自己的終端機審閱，先 preview，再以輸出的 SHA-256 確認：
+需要核准的操作由人類先審閱，再於自己的終端機執行一條核准命令：
 
 AI 要求核准時必須把下列形式展開為完整可複製命令，使用實際 manager、專案、cwd、
-操作輸入與 SHA-256，不得保留 placeholder 或只顯示摘要；AI 不得代為執行。
+操作輸入，不得保留 placeholder 或只顯示摘要；AI 不得代為執行。
 
 ```bash
 python3 "$guardrail_bin/codex-runtime-manager.py" approve --project /path/to/project --command 'npm test'
-python3 "$guardrail_bin/codex-runtime-manager.py" approve --project /path/to/project --command 'npm test' --confirm <SHA256>
 ```
 
 patch 使用 `--patch-file reviewed.diff`；需要額外 tool input 欄位或子目錄 cwd 時使用
@@ -132,7 +131,7 @@ patch 使用 `--patch-file reviewed.diff`；需要額外 tool input 欄位或子
 Codex 可在不取得操作憑證前，自行建立唯一目標為
 `.guardrail/approval-requests/<operation SHA-256>.diff` 的待審檔；其他路徑、混合目標或
 不符合 64 位小寫 SHA-256 命名的檔案不適用此例外。
-只 preview 不會授權；憑證 10 分鐘內限一次匹配操作，計畫、政策、專案、cwd 或輸入變更
+執行命令即表示核准；可另加 `--confirm <SHA256>` 比對預期雜湊。憑證 10 分鐘內限一次匹配操作，計畫、政策、專案、cwd 或輸入變更
 即不匹配。模型不得執行核准指令或取得核准庫的寫入權限。Windows 可用 `py -3`。
 詳見 [Codex 相容性說明](docs/codex-hook-compatibility.md)。
 

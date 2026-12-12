@@ -4,6 +4,8 @@ export PYTHONUTF8=${PYTHONUTF8:-1}
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+# 隔離工作目錄，避免解除安裝測試讀取執行者專案的 selector。
+cd "$tmp"
 mkdir -p "$tmp/bin" "$tmp/home" "$tmp/project/.codex"
 bash "$root/tests/helpers/install-fake-codex" "$tmp/bin"
 export PATH="$tmp/bin:$PATH" HOME="$tmp/home" CODEX_HOME="$tmp/home/.codex" AI_GUARDRAIL_TEST_STATE="$tmp/state"

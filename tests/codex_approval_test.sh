@@ -85,14 +85,14 @@ with tempfile.TemporaryDirectory() as tmp:
     approval.grant(integrated_data,project,'integrated-harness',integrated_digest)
     assert run(integrated_data,'integrated-harness') is None
     deny(integrated_data,'integrated-harness')
-    # preview 不建立憑證；錯誤的確認 digest 也不得授權。
+    # 一條人類命令建立憑證；錯誤的確認 digest 不得授權。
     cli=[sys.executable,str(root/'shared/codex/approval.py'),'--project',str(project),'--mode','harness','--command','touch reviewed.txt']
-    preview=subprocess.run(cli,text=True,capture_output=True);assert preview.returncode==0,preview.stderr
-    confirm=preview.stdout.strip().split()[-1]
     denied_event=event(project,'touch reviewed.txt');deny(denied_event)
     assert subprocess.run(cli+['--confirm','0'*64],capture_output=True).returncode==1
-    assert subprocess.run(cli+['--confirm',confirm],capture_output=True).returncode==0
+    deny(denied_event)
+    assert subprocess.run(cli,capture_output=True).returncode==0
     assert run(denied_event) is None
+    deny(denied_event)
     # light 與 Claude 對齊：基本拆解免人工核准，計畫也可由模型修訂。
     policy.write_text('- Approval Mode: light\n')
     patch=event(project);patch['tool_name']='apply_patch'
