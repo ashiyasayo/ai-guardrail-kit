@@ -15,6 +15,7 @@ import os
 import re
 import shlex
 import sys
+from typing import Optional
 
 # 拆解產出物的相對路徑（相對於專案根目錄）
 GATE_FILE_RELATIVE_PATH = ".claude/plan/decomposition.md"
@@ -202,7 +203,7 @@ def is_plan_dir_only_bash(command: str, project_dir: str) -> bool:
     return False
 
 
-def detect_bash_write_intent(command: str, project_dir: str = ".") -> str | None:
+def detect_bash_write_intent(command: str, project_dir: str = ".") -> Optional[str]:
     """
     偵測 Bash 指令是否具寫入意圖。
     回傳匹配的規則名稱；無寫入意圖則回傳 None。
