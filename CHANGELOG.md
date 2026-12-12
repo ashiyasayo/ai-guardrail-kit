@@ -8,6 +8,8 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-12
+
 ### Added
 
 - Claude `integrated-harness`（plugin `0.10.0` 與 copy-in）政策檔新增
