@@ -8,6 +8,17 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- 修復 `shared/core/dangerous_command_rules.py` 的危險指令偵測迴歸：
+  `DROP/TRUNCATE` 與 `/etc/shadow`／`/etc/passwd` 讀取規則先前只在
+  tokenize 失敗時才有原始字串 regex 保底，改用白名單外指令
+  （如 `mongosh`、`scp`）即可繞過；現已針對這兩條規則恢復與指令名稱
+  無關的保底比對，且不影響既有結構化規則（如強制推送主幹判斷）的精確度。
+- 修復 `decomposition_gate.py`（copy-in 與 plugin）在 Python 3.9 的
+  `TypeError`：`detect_bash_write_intent` 的回傳型別標註由 PEP 604
+  `str | None` 改為 `typing.Optional[str]`。
+
 ## [0.18.0] - 2026-12-12
 
 ### Added
