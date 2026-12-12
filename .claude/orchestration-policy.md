@@ -34,6 +34,20 @@ command substitution 或環境變數指派前綴。入口內部仍受 permission
 - `npm test`
 - `npm run build`
 
+## 計畫前可用唯讀 MCP 工具 Allowlist
+
+- `mcp__codebase-memory-mcp__search_graph`
+- `mcp__codebase-memory-mcp__trace_path`
+- `mcp__codebase-memory-mcp__get_code_snippet`
+- `mcp__codebase-memory-mcp__get_architecture`
+- `mcp__codebase-memory-mcp__search_code`
+- `mcp__codebase-memory-mcp__get_graph_schema`
+- `mcp__codebase-memory-mcp__list_projects`
+- `mcp__codebase-memory-mcp__index_status`
+- `mcp__codebase-memory-mcp__check_index_coverage`
+- `mcp__codebase-memory-mcp__get_file_outline`
+- `mcp__codebase-memory-mcp__detect_changes`
+
 ## 單位與技術堆疊
 
 - 單位情境：<由人類設定；例如所屬部門與其資料敏感度>
