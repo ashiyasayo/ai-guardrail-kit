@@ -2,8 +2,8 @@
   "schema_version": 2,
   "release": {
     "source": "https://github.com/ashiyasayo/ai-guardrail-kit",
-    "ref": "v0.18.0",
-    "runtime_version": "v0.18.0+6d0abb77"
+    "ref": "v0.18.1",
+    "runtime_version": "v0.18.1+6d0abb77"
   },
   "modes": {
     "decomposition-gate": {

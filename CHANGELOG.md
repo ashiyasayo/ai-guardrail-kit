@@ -8,6 +8,8 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-12
+
 ### Fixed
 
 - 修復 `shared/core/dangerous_command_rules.py` 的危險指令偵測迴歸：
