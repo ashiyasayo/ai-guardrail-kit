@@ -5,8 +5,9 @@
 
 ## 一句話
 
-**Git tag `vX.Y.Z` 是本專案唯一的發布座標**，涵蓋 Claude、Codex、GitHub Copilot
-三個平台。Claude plugin 的 `plugin.json` 版號是平台介面欄位，**不是** repo 版本。
+**Git tag `vX.Y.Z` 是本專案唯一的發布座標**，涵蓋 Claude、Codex、GitHub Copilot 與
+Antigravity CLI 四個平台。Claude 與 Antigravity plugin 的 `plugin.json` 版號是
+平台介面欄位，**不是** repo 版本。
 
 ---
 
@@ -28,11 +29,12 @@
 
 ## 各平台的版號載體差異（重要）
 
-三個平台的 plugin 格式不同，能承載版號的欄位也不同：
+四個平台的 plugin 格式不同，能承載版號的欄位也不同：
 
 | 平台 | 版號載體 | 說明 |
 | --- | --- | --- |
 | Claude Code | `claude/plugins/<mode>/.claude-plugin/plugin.json` 的 `version` | Claude plugin 介面欄位，會被平台讀取顯示，**必須維護** |
+| Antigravity CLI | `antigravity/plugins/<mode>/plugin.json` 的 `version` | Antigravity plugin 介面與 marketplace 必要欄位（`agy plugin validate --strict` 檢查），**必須維護** |
 | Codex | **無** | Codex plugin 目錄僅含 `hooks/`、`skills/` 等內容，格式中沒有版號欄位 |
 | GitHub Copilot (VS Code) | **無** | Agent hooks (Preview) 設定為 `.github/hooks/*.json`，格式中沒有版號欄位 |
 

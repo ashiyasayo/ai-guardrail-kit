@@ -9,6 +9,9 @@ import sys
 import time
 from typing import Optional
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from readonly_bash_rules import is_read_only_bash
+
 PLAN_PATH = ".claude/plan/decomposition.md"
 APPROVAL_PATH = ".claude/.plan_approved"
 POLICY_PATH = ".claude/orchestration-policy.md"
@@ -50,15 +53,9 @@ BUNDLED_SKILLS = {
     "brainstorming", "systematic-debugging", "subagent-driven-development",
     "requesting-code-review", "test-driven-development",
 }
-READ_ONLY_COMMANDS = {
-    "ls", "cat", "head", "tail", "grep", "rg", "pwd", "which",
-    "file", "wc", "diff", "stat", "du", "ps", "printenv",
-}
-READ_ONLY_GIT_SUBCOMMANDS = {"status", "log", "diff", "show", "branch", "rev-parse"}
 UNSAFE_SHELL_PATTERN = re.compile(
     r"[;&|><`\n\r*?\[\]]|\$\(|\btee\b|\bxargs\b|-(?:delete|exec|execdir|ok|okdir|fprint|fprintf|fls)\b"
 )
-DISALLOWED_READ_FLAGS = {"--pre", "--hostname-bin", "--ext-diff", "--textconv", "--output"}
 
 
 def emit_deny(reason: str) -> None:
@@ -116,26 +113,6 @@ def resolve_policy_path(root: str) -> str:
     if os.path.isfile(bundled):
         return bundled
     return project_policy
-
-
-def is_read_only_bash(command: str) -> bool:
-    if not command.strip() or UNSAFE_SHELL_PATTERN.search(command):
-        return False
-    try:
-        tokens = shlex.split(command)
-    except ValueError:
-        return False
-    if not tokens:
-        return False
-    if any(token.split("=", 1)[0] in DISALLOWED_READ_FLAGS for token in tokens[1:]):
-        return False
-    if tokens[0] in READ_ONLY_COMMANDS:
-        return True
-    if tokens[0] != "git" or len(tokens) < 2 or tokens[1] not in READ_ONLY_GIT_SUBCOMMANDS:
-        return False
-    if tokens[1] == "branch":
-        return len(tokens) == 2 or all(token in {"--list", "--show-current", "-a", "-r", "-v", "-vv"} for token in tokens[2:])
-    return True
 
 
 def approval_mode(root: str) -> str:

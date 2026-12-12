@@ -16,7 +16,8 @@ mkdir -p "$fixture/shared" "$fixture/outside"
 cp -R "$repo/shared/skills" "$fixture/shared/skills"
 mkdir -p "$fixture/integrated-harness/.claude" \
   "$fixture/claude/plugins/integrated-harness/skills" \
-  "$fixture/codex/plugins/ai-guardrail-loader/skills"
+  "$fixture/codex/plugins/ai-guardrail-loader/skills" \
+  "$fixture/antigravity/plugins/integrated-harness/skills"
 if ln -s "$fixture/outside" "$fixture/integrated-harness/.claude/skills" 2>/dev/null \
   && [[ -L "$fixture/integrated-harness/.claude/skills" ]]; then
   if AI_GUARDRAIL_ROOT="$fixture" bash "$repo/scripts/sync-shared-skills" >/dev/null 2>&1; then

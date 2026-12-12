@@ -1,0 +1,9 @@
+{
+  "name": "decomposition-gate",
+  "version": "0.1.0",
+  "description": "變更程式碼庫前，強制要求先在專案 .antigravity/guardrail/plan/decomposition.md 提出任務分解計畫。逃生口 .antigravity/guardrail/plan/.gate_disabled 只能由人類在終端機建立。需 Python 3.9+；與其他三種模式互斥。",
+  "author": {
+    "name": "ai-guardrail-kit"
+  },
+  "repository": "https://github.com/ashiyasayo/ai-guardrail-kit"
+}

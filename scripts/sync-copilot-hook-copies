@@ -40,11 +40,11 @@ sync_file() {
     printf 'sync-copilot-hook-copies: invalid source: %s\n' "$source" >&2
     return 1
   }
-  [[ ! -e $target || ! -L $target ]] || {
+  [[ ! -L $target ]] || {
     printf 'sync-copilot-hook-copies: refusing symlink target: %s\n' "$target" >&2
     return 1
   }
-  if cmp -s "$source" "$target"; then
+  if [[ -f $target ]] && cmp -s "$source" "$target"; then
     return 0
   fi
   if [[ $mode == check ]]; then
@@ -62,6 +62,8 @@ for plugin in decomposition-gate sensitive-data-guard; do
     "$repo/copilot/plugins/$plugin/hooks/hook_protocol.py"
 done
 
-# pii_patterns.py 只有 sensitive-data-guard 需要
+# pii_patterns.py 與 secret_rules.py 只有 sensitive-data-guard 需要
 sync_file "$repo/shared/copilot/pii_patterns.py" \
   "$repo/copilot/plugins/sensitive-data-guard/hooks/pii_patterns.py"
+sync_file "$repo/shared/copilot/secret_rules.py" \
+  "$repo/copilot/plugins/sensitive-data-guard/hooks/secret_rules.py"

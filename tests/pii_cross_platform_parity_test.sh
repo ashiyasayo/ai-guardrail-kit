@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 #
-# 三平台 PII 規則行為一致性測試。
+# 四平台 PII 規則行為一致性測試。
 #
-# 為何需要：Claude、Codex 與 Copilot 各自維護一份 pii_patterns.py 單一來源
-# （平台 hook I/O 契約不同，無法共用同一檔案）。三份副本的正則與遮罩行為必須
-# 完全一致，否則同一份個資在不同平台會有不同判定。此測試以共同語料驗證行為，
-# 不依靠人工記憶維持一致（比照 block_secrets 已有的 parity 做法）。
+# 為何需要：Claude、Codex、Copilot 與 Antigravity 各自維護一份 pii_patterns.py
+# 單一來源（平台 hook I/O 契約不同，無法共用同一檔案）。四份副本的正則與遮罩
+# 行為必須完全一致，否則同一份個資在不同平台會有不同判定。此測試以共同語料
+# 驗證行為，不依靠人工記憶維持一致（比照 block_secrets 已有的 parity 做法）。
 #
 # 【測試語料的寫法】語料以相鄰字串串接組出，使本檔內容不含連續的個資字面值——
 # 否則本儲存庫自身的 redact_sensitive_info 會在寫入時靜默遮罩這些樣本，
@@ -28,9 +28,11 @@ from pathlib import Path
 repo = Path(sys.argv[1])
 
 SOURCES = {
+    "core": repo / "shared" / "core" / "pii_patterns.py",
     "claude": repo / "shared" / "claude" / "pii_patterns.py",
     "codex": repo / "shared" / "codex" / "pii_patterns.py",
     "copilot": repo / "shared" / "copilot" / "pii_patterns.py",
+    "antigravity": repo / "shared" / "antigravity" / "pii_patterns.py",
 }
 
 
@@ -124,5 +126,5 @@ if failures:
         print("  - " + item)
     raise SystemExit(1)
 
-print(f"PASS: 三平台 PII 規則在 {len(SAMPLES)} 組語料上行為完全一致")
+print(f"PASS: shared/core 與四平台 PII 規則在 {len(SAMPLES)} 組語料上行為完全一致")
 PYEOF

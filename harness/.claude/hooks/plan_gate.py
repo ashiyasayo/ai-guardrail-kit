@@ -24,37 +24,16 @@ import sys
 import time
 from typing import Optional
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from readonly_bash_rules import is_read_only_bash as _is_read_only_bash
+
 # 核准旗標檔的有效期（秒）：預設 60 分鐘，過期即失效，避免一次核准永久有效
 APPROVAL_TTL_SECONDS = 3600
 APPROVAL_FLAG_RELATIVE_PATH = os.path.join(".claude", ".plan_approved")
 
-# 唯讀 Bash 指令白名單（僅比對指令開頭；含管線或重導向即不視為唯讀）
-# 每個項目皆以空白結尾，避免前綴誤判（如 lsmalicious 被當成 ls）；
-# 不帶參數的裸指令由 is_read_only_bash 的完全相等比對放行。
-READ_ONLY_COMMAND_PREFIXES = (
-    "ls ", "cat ", "head ", "tail ", "grep ", "rg ", "find ",
-    "pwd ", "echo ", "which ", "file ", "wc ", "diff ", "stat ",
-    "git status", "git log", "git diff", "git show", "git branch",
-)
-
-# 不安全 shell 結構：命中任一者即不視為唯讀。
-# 單一規則同時涵蓋：指令串接（; & | ）、重導向（> <）、
-# 指令替換（` 與 $(）、以及可間接執行/刪除/寫檔的參數
-# （tee、xargs、find 的 -delete/-exec/-fprintf 家族）。
-# 不需逐一列舉寫入指令（mv/rm/npm install 等）——它們不符合白名單開頭，
-# 本來就會被攔截；本樣式只負責防止「白名單開頭 + 危險結構」的混入。
-UNSAFE_SHELL_PATTERN = re.compile(
-    r"([;&|><`\n\r*?\[\]]|\$\(|\btee\b|\bxargs\b|-(?:delete|exec|execdir|ok|okdir|fprint|fprintf|fls)\b)"
-)
-
 # 旗標檔指涉樣式：直接寫出檔名，或以 glob 迂迴指涉 .claude 下的檔案
 # （如 touch .claude/.plan*），兩者一律視為操作核准旗標。
 APPROVAL_FLAG_REFERENCE_PATTERN = re.compile(r"\.plan_approved|\.claude/\S*[*?\[]")
-
-# 白名單指令中會把內容寫入任意檔案或執行外部程式的選項：
-# git diff/log/show --output=<path> 可寫檔；--ext-diff/--textconv/--pre/
-# --hostname-bin 可經 git 設定執行任意命令。命中任一者即不視為唯讀。
-DISALLOWED_READ_FLAGS = {"--output", "--ext-diff", "--textconv", "--pre", "--hostname-bin"}
 
 
 def get_project_dir() -> str:
@@ -78,22 +57,8 @@ def is_approval_valid(flag_path: str) -> bool:
 
 
 def is_read_only_bash(command: str) -> bool:
-    """判斷 Bash 指令是否為唯讀：符合白名單開頭、不含不安全 shell 結構，
-    且不帶會寫檔或執行外部程式的選項（如 git --output=<path>）。"""
-    stripped = command.strip()
-    if UNSAFE_SHELL_PATTERN.search(stripped):
-        return False
-    # 逐 token 檢查禁用選項；無法解析（引號不成對等）時保守視為非唯讀
-    try:
-        tokens = shlex.split(stripped)
-    except ValueError:
-        return False
-    if any(token.split("=", 1)[0] in DISALLOWED_READ_FLAGS for token in tokens[1:]):
-        return False
-    return any(
-        stripped == prefix.strip() or stripped.startswith(prefix)
-        for prefix in READ_ONLY_COMMAND_PREFIXES
-    )
+    """判斷 Bash 指令是否為唯讀（委派給共用 readonly_bash_rules，harness 維持允許 echo）。"""
+    return _is_read_only_bash(command, allow_echo=True)
 
 
 def touches_approval_flag(command: str) -> bool:

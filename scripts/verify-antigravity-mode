@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+set -uo pipefail
+script_dir=$(cd "$(dirname "$0")" && pwd -P)
+repo=$(cd "$script_dir/.." && pwd -P)
+# shellcheck source=antigravity-mode-lib.sh
+source "$script_dir/antigravity-mode-lib.sh"
+
+usage() {
+  printf 'usage: verify-antigravity-mode <mode> [--scope project|user] [project-dir] | --no-managed-mode [--scope project|user] [project-dir]\n' >&2
+  exit 2
+}
+
+target=${1:-}; shift || true
+empty=0
+case $target in
+  --no-managed-mode) empty=1 ;;
+  decomposition-gate|sensitive-data-guard|harness|integrated-harness) empty=0 ;;
+  *) usage ;;
+esac
+
+scope=project
+if [[ ${1:-} == --scope ]]; then
+  [[ $# -ge 2 ]] || usage
+  scope=$2
+  shift 2
+fi
+agk_antigravity_validate_scope "$scope" >/dev/null 2>&1 || usage
+[[ $# -le 1 ]] || usage
+
+project=${1:-.}
+[[ -d $project ]] || { printf 'project directory does not exist: %s\n' "$project" >&2; exit 1; }
+project=$(cd "$project" && pwd -P) || exit 1
+
+if (( ! empty )); then
+  agk_antigravity_validate_package "$repo" "$target" || {
+    printf 'Antigravity package validation failed\n' >&2
+    exit 1
+  }
+fi
+
+if [[ $scope == project ]]; then
+  installed=$(agk_antigravity_list_project "$project") || {
+    printf 'could not inspect Antigravity project plugins\n' >&2
+    exit 1
+  }
+  if (( empty )); then
+    if [[ -n $installed ]]; then
+      while IFS= read -r mode; do
+        [[ -n $mode ]] && printf 'managed mode remains (project): %s\n' "$mode" >&2
+      done <<< "$installed"
+      exit 1
+    fi
+    printf 'Verified no managed Antigravity mode in scope project.\n'
+    exit 0
+  fi
+  if [[ $installed != "$target" ]]; then
+    printf 'effective project mode is not exactly %s (got: %s)\n' "$target" "${installed:-none}" >&2
+    exit 1
+  fi
+  printf 'Verified Antigravity mode %s (project).\n' "$target"
+  exit 0
+fi
+
+# --scope user
+command -v agy >/dev/null || { printf 'agy executable is unavailable\n' >&2; exit 1; }
+tuples=$(agk_antigravity_list_user) || {
+  printf 'could not inspect Antigravity user plugin state\n' >&2
+  exit 1
+}
+
+if (( empty )); then
+  if [[ -n $tuples ]]; then
+    while IFS=$'\t' read -r mode _enabled; do
+      [[ -n $mode ]] && printf 'managed mode remains (user): %s\n' "$mode" >&2
+    done <<< "$tuples"
+    exit 1
+  fi
+  printf 'Verified no managed Antigravity mode in scope user.\n'
+  exit 0
+fi
+
+conflict=0
+found=0
+while IFS=$'\t' read -r mode enabled; do
+  [[ -z $mode ]] && continue
+  if [[ $mode != "$target" ]]; then
+    printf 'conflict: %s (user)\n' "$mode" >&2
+    conflict=1
+  elif [[ $enabled == 1 ]]; then
+    found=1
+  fi
+done <<< "$tuples"
+
+(( ! conflict )) || exit 1
+(( found )) || { printf 'enabled target installation is missing (user): %s\n' "$target" >&2; exit 1; }
+printf 'Verified Antigravity mode %s (user).\n' "$target"

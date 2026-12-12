@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# 將 Antigravity plugin 內必須隨附的 hook 與協定副本，從唯一審核來源 shared/antigravity 同步。
+script_dir=$(cd "$(dirname "$0")" && pwd -P)
+repo=${AI_GUARDRAIL_ROOT:-$(cd "$script_dir/.." && pwd -P)}
+mode=write
+
+case ${1:-} in
+  '') ;;
+  --check) mode=check ;;
+  --help|-h)
+    printf 'usage: sync-antigravity-hook-copies [--check]\n'
+    exit 0
+    ;;
+  *)
+    printf 'sync-antigravity-hook-copies: unknown option: %s\n' "$1" >&2
+    exit 2
+    ;;
+esac
+
+[[ -d $repo/shared/antigravity && -d $repo/antigravity/plugins ]] || {
+  printf 'sync-antigravity-hook-copies: invalid repository root: %s\n' "$repo" >&2
+  exit 1
+}
+
+validate_parent_dirs() {
+  local target=$1
+  local rel=${target#"$repo/"}
+  local current=$repo
+  local dir_part
+  dir_part=$(dirname "$rel")
+  IFS='/' read -r -a components <<< "$dir_part"
+  for component in "${components[@]}"; do
+    [[ $component == "." ]] && continue
+    current="$current/$component"
+    if [[ -L $current ]]; then
+      printf 'sync-antigravity-hook-copies: refusing symlink parent: %s\n' "$current" >&2
+      return 1
+    fi
+  done
+}
+
+sync_file() {
+  local source=$1 target=$2
+  [[ -f $source && ! -L $source ]] || {
+    printf 'sync-antigravity-hook-copies: invalid source: %s\n' "$source" >&2
+    return 1
+  }
+  validate_parent_dirs "$target" || return 1
+  [[ ! -L $target ]] || {
+    printf 'sync-antigravity-hook-copies: refusing symlink target: %s\n' "$target" >&2
+    return 1
+  }
+  if [[ -f $target ]] && cmp -s "$source" "$target"; then
+    return 0
+  fi
+  if [[ $mode == check ]]; then
+    printf 'Antigravity hook copy is out of sync: %s\n' "${target#"$repo/"}" >&2
+    return 1
+  fi
+  mkdir -p "$(dirname "$target")"
+  cp -p "$source" "$target"
+  printf 'Synced %s\n' "${target#"$repo/"}"
+}
+
+for plugin in decomposition-gate sensitive-data-guard harness integrated-harness; do
+  sync_file "$repo/shared/antigravity/launch.sh" "$repo/antigravity/plugins/$plugin/hooks/launch.sh"
+  sync_file "$repo/shared/antigravity/hook_protocol.py" "$repo/antigravity/plugins/$plugin/hooks/hook_protocol.py"
+done
+
+for plugin in sensitive-data-guard harness integrated-harness; do
+  sync_file "$repo/shared/antigravity/pii_patterns.py" "$repo/antigravity/plugins/$plugin/hooks/pii_patterns.py"
+  sync_file "$repo/shared/antigravity/secret_rules.py" "$repo/antigravity/plugins/$plugin/hooks/secret_rules.py"
+  sync_file "$repo/shared/antigravity/block_pii_prompt.py" "$repo/antigravity/plugins/$plugin/hooks/block_pii_prompt.py"
+  sync_file "$repo/shared/antigravity/block_secrets.py" "$repo/antigravity/plugins/$plugin/hooks/block_secrets.py"
+  sync_file "$repo/shared/antigravity/redact_sensitive_info.py" "$repo/antigravity/plugins/$plugin/hooks/redact_sensitive_info.py"
+done
+
+for plugin in harness integrated-harness; do
+  sync_file "$repo/shared/antigravity/dangerous_command_rules.py" "$repo/antigravity/plugins/$plugin/hooks/dangerous_command_rules.py"
+  sync_file "$repo/shared/antigravity/readonly_bash_rules.py" "$repo/antigravity/plugins/$plugin/hooks/readonly_bash_rules.py"
+  sync_file "$repo/shared/antigravity/block_dangerous_commands.py" "$repo/antigravity/plugins/$plugin/hooks/block_dangerous_commands.py"
+done
+
+for plugin in decomposition-gate integrated-harness; do
+  sync_file "$repo/shared/antigravity/reasoning-protocol.md" "$repo/antigravity/plugins/$plugin/reasoning-protocol.md"
+  sync_file "$repo/shared/antigravity/reasoning-protocol-subagent.md" "$repo/antigravity/plugins/$plugin/reasoning-protocol-subagent.md"
+done

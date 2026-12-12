@@ -1,0 +1,23 @@
+{
+  "ai-guardrail-harness": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./hooks/launch.sh PreToolUse guard.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "./hooks/launch.sh PreInvocation block_pii_prompt.py",
+        "timeout": 10
+      }
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "ai-guardrail-sensitive-data-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./hooks/launch.sh PreToolUse sensitive_data_guard.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "./hooks/launch.sh PreInvocation block_pii_prompt.py",
+        "timeout": 10
+      }
+    ]
+  }
+}

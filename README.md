@@ -3,13 +3,13 @@
 替 AI 協作開發加上工具關卡：先完成任務拆解、檢查敏感資料，或在寫入前取得人類核准。
 你可以依需求選擇其中一種模式，不必一次採用全部流程。
 
-支援 Claude Code、Codex，以及實驗性的 GitHub Copilot（VS Code）。**同一平台、同一專案只啟用一種模式**；
+支援 Claude Code、Codex、Antigravity CLI（`agy`），以及實驗性的 GitHub Copilot（VS Code）。**同一平台、同一專案只啟用一種模式**；
 `integrated-harness` 已整合其他模式的能力，不需疊加安裝。各平台的核准與生命週期不同，不能混用安裝步驟。
 
 ## 從這裡開始
 
 1. 先看下方的模式表，選擇需要的防護。
-2. 依平台安裝：[Codex](#codex)、[Claude Code](#claude-code)、[GitHub Copilot](#github-copilot-vs-code實驗性preview)。
+2. 依平台安裝：[Codex](#codex)、[Claude Code](#claude-code)、[Antigravity CLI](#antigravity-cli-agy)、[GitHub Copilot](#github-copilot-vs-code實驗性preview)。
 3. 安裝後完成模式設定、驗證與重新開啟對話；**已安裝不代表已啟用**。
 
 常用說明：[移除](#移除-plugin) · [完整功能對照](#claude-codecodex-完整功能對照) ·
@@ -28,6 +28,7 @@
 | --- | --- | --- |
 | Claude Code | 四種皆支援 | marketplace；其中三種另有 copy-in |
 | Codex | 四種皆支援 | 安裝一個 Loader，再選擇模式 |
+| Antigravity CLI (`agy`) | 四種皆支援 | 原生 plugin＋selector（project／user） |
 | GitHub Copilot（Preview） | decomposition-gate、sensitive-data-guard | copy-in |
 
 Copilot 的 Windows 接線僅有 2026 年舊環境的實機紀錄；Windows `launch.ps1`
@@ -36,7 +37,7 @@ harness 仍有契約相容性風險，且 VS Code 端對端與 macOS／Linux 均
 
 ## 需求環境
 
-- 你要使用的平台：Claude Code CLI、Codex，或支援 Agent hooks 的 VS Code／GitHub Copilot。
+- 你要使用的平台：Claude Code CLI、Codex、Antigravity CLI（`agy`），或支援 Agent hooks 的 VS Code／GitHub Copilot。
 - Python 3.9+（四種模式統一版本需求）——**唯一**執行期依賴，僅需直譯器本身，
   hooks 只用標準函式庫，不需 `pip install` 任何套件。Claude Code 與 Codex 的管理腳本
   及 hook 入口皆依序探測 `python3`、`python`、`py -3`（需 Python 3.9+）；若有自訂路徑或
@@ -203,6 +204,39 @@ chmod +x your-project/.claude/hooks/*.py
 
 詳細設定與核准流程請見各目錄的 `README.md`。
 
+### Antigravity CLI (`agy`)
+
+Antigravity CLI 支援全部四種互斥模式（`antigravity/plugins/<mode>/`）。專案產物（拆解檔、
+核准紀錄與專案政策）統一存放於 `.antigravity/guardrail/`，個人政策 fallback 位於
+`~/.gemini/guardrail/orchestration-policy.md`。
+
+> **環境與已知邊界**：macOS（`agy 1.5.29`）已完成 Phase 0 實機契約驗證；Windows（`cmd /c`）
+> 尚未實機驗證。Antigravity 對 user／workspace `hooks.json` 採 fail-open，本套件透過
+> `./hooks/launch.sh` 將錯誤與直譯器缺失轉為 `PreToolUse` `deny`（`exit 0`），但 **hook timeout
+> 仍屬宿主級 fail-open**。
+
+先 clone 本儲存庫，於 checkout 根目錄依需求擇一安裝（以 `integrated-harness` 為例）：
+
+**專案範圍**（安裝到目標專案 `<your-project>/.agents/plugins/<mode>/`，保留既有的非受管 plugin）：
+
+```bash
+./scripts/select-antigravity-mode integrated-harness --scope project /path/to/your-project
+./scripts/verify-antigravity-mode integrated-harness --scope project /path/to/your-project
+```
+
+**使用者全域範圍**（透過 `agy plugin` 安裝到本機全域設定）：
+
+```bash
+./scripts/select-antigravity-mode integrated-harness --scope user
+./scripts/verify-antigravity-mode integrated-harness --scope user
+```
+
+安裝、切換或移除後，請啟動新的 `agy` 對話才會生效。完整行為與工具涵蓋範圍見各模式 README：
+[`decomposition-gate`](antigravity/plugins/decomposition-gate/README.md)、
+[`sensitive-data-guard`](antigravity/plugins/sensitive-data-guard/README.md)、
+[`harness`](antigravity/plugins/harness/README.md)、
+[`integrated-harness`](antigravity/plugins/integrated-harness/README.md)。
+
 ### GitHub Copilot (VS Code)（實驗性，Preview）
 
 兩種模式皆為 copy-in 安裝（無 marketplace／selector），且**互斥、不得同時安裝**。
@@ -279,14 +313,14 @@ Code session，接著可以繼續對話。命令會在目前工作目錄執行�
 
 ## 版本與發布
 
-**Git tag `vX.Y.Z` 是本專案唯一的發布座標**，涵蓋三個平台。完整規則見
+**Git tag `vX.Y.Z` 是本專案唯一的發布座標**，涵蓋四個平台。完整規則見
 [`VERSIONING.md`](VERSIONING.md)，重點如下：
 
 - 目前為 `0.x`（Preview），不承諾相容性：Copilot 依賴的 VS Code Agent hooks 仍是
-  Preview，且 macOS／Linux 路徑未實機驗證。
-- **只有 Claude 的 plugin 有版號欄位**（`.claude-plugin/plugin.json`），它代表該模式
-  自身的行為版本，**不等於** repo 版本；Codex 與 Copilot 的 plugin 格式沒有版號欄位，
-  一律以 repo tag 指稱版本。
+  Preview，且 macOS／Linux 路徑未實機驗證；Antigravity CLI 的 Windows 路徑亦未實機驗證。
+- **Claude 與 Antigravity 的 plugin 有版號欄位**（`.claude-plugin/plugin.json` 與
+  `antigravity/plugins/<mode>/plugin.json`），代表該模式自身的行為版本，**不等於**
+  repo 版本；Codex 與 Copilot 的 plugin 格式沒有版號欄位，一律以 repo tag 指稱版本。
 - 釘版本：Codex marketplace 可指定發布 tag；選擇 runtime 時則必須使用 Release 提供的完整 commit SHA。Claude／Copilot 可 clone 指定 tag 後 copy-in。
 
 ## 移除 Plugin
@@ -336,6 +370,20 @@ guardrail_bin="${CODEX_HOME:-$HOME/.codex}/guardrail/bin"
 解除安裝後請開啟新的 Codex thread。若 Loader 遺失、需要手動移除或只想解除全域預設，
 請見 [Codex 完整解除安裝指南](docs/codex-marketplace.md#complete-uninstall)。
 不要手動刪除 `selector-index.json` 或 `hooks.json` 來繞過引用檢查。
+
+### Antigravity CLI (`agy`)
+
+依安裝時使用的 scope 移除受管模式，並開新 `agy` 對話：
+
+```bash
+# 移除專案範圍
+./scripts/select-antigravity-mode --remove --scope project /path/to/your-project
+./scripts/verify-antigravity-mode --no-managed-mode --scope project /path/to/your-project
+
+# 移除使用者全域範圍
+./scripts/select-antigravity-mode --remove --scope user
+./scripts/verify-antigravity-mode --no-managed-mode --scope user
+```
 
 ### copy-in（Claude Code／GitHub Copilot）
 
@@ -540,7 +588,7 @@ Codex 唯一全域安裝的 loader skill 會引導建立 `.codex/guardrail/plan/
 `~/.claude/orchestration-policy.md`；plugin 安裝時兩處皆無則唯讀改用 plugin 內附範本
 （預設 `strict`，不寫入專案），仍無法讀取時一律回落 `strict`。政策檔的
 `## 計畫前可載入技能 Allowlist` 可讓人類指定的技能在拆解前載入（範本預設列入
-`claude-security:claude-security`），但不構成授權，技能內的操作仍受閘門管制。
+`claude-security:claude-security`、`claude:security`、`codex:security`），但不構成授權，技能內的操作仍受閘門管制。
 `允許修改範圍` 的反引號路徑後可加同行說明，例如
 ``- `src/app.py` — 主程式``。
 
@@ -660,12 +708,17 @@ plugin 識別名稱以 `/plugin` 介面顯示的 `名稱@marketplace` 為準，�
 - `harness` 與 `integrated-harness` 的 `settings.json` 只掛載 `guard.py` 統一進入點，
   由它在單一直譯器行程內依序執行三道檢查；hook 檔案須整組複製，
   修改任一檢查腳本後應執行 `tests/claude_guard_test.sh` 回歸。
+- 跨四平台的純 Python 規則引擎核心（`pii_patterns.py`、`secret_rules.py`、
+  `dangerous_command_rules.py`、`readonly_bash_rules.py`）以 `shared/core/` 為唯一審核來源；修改規則邏輯時
+  先改 `shared/core/`，再執行 `scripts/sync-all`（包含 `scripts/sync-core-rules` 與
+  各平台同步腳本）並以 `scripts/sync-all --check`、`tests/core_rules_sync_test.sh`
+  驗證無漂移（若修改影響 Codex `codex/plugins/`，須一併執行
+  `scripts/build-codex-runtime-archives.py` 更新封存與 manifest）。
 - Claude plugin 與 copy-in 的 PII 三件組（`pii_patterns.py`／`block_pii_prompt.py`／
-  `redact_sensitive_info.py`）以 `shared/claude/` 為唯一審核來源；修改該目錄後執行
-  `scripts/sync-claude-hook-copies` 更新 5 份發佈副本（3 plugin＋2 copy-in），再以
-  `scripts/sync-claude-hook-copies --check`（即 `tests/claude_shared_sync_test.sh`）確認
-  沒有漂移。`block_secrets.py`／`block_dangerous_commands.py` 為刻意分歧分支，不在同步
-  範圍，改由 `tests/claude_hook_parity_test.sh` 行為守護。
+  `redact_sensitive_info.py`）以及協定轉接層以 `shared/claude/` 及各模式同源檔案為來源；
+  執行 `scripts/sync-claude-hook-copies`（或 `scripts/sync-all`）更新發佈副本，並以
+  `tests/claude_shared_sync_test.sh`、`tests/claude_copyin_parity_test.sh` 與
+  `tests/claude_hook_parity_test.sh` 守護一致。
 - 跨 Claude／Codex 的五個工作流技能以
   `shared/skills/` 為唯一審核來源；使用 `scripts/sync-shared-skills` 產生五組發佈副本，
   `tests/shared_skills_sync_test.sh` 會阻止內容漂移。
@@ -687,5 +740,9 @@ plugin 識別名稱以 `/plugin` 介面顯示的 `名稱@marketplace` 為準，�
   仍維持獨立 hook。
 - Claude 與 Codex 的個資規則皆以 Luhn 驗證 13–19 碼信用卡候選值；學號與護照
   號碼採標籤錨定，需鄰近 `學號`／`student id`／`護照`／`passport` 等文字才命中。
+- Antigravity plugin 的共用 hook 與協定以 `shared/antigravity/` 為唯一審核來源；修改後執行
+  `scripts/sync-antigravity-hook-copies`（或 `scripts/sync-all`），並以
+  `tests/antigravity_shared_sync_test.sh`、`tests/antigravity_plugins_test.sh`、
+  `tests/antigravity_guardrail_test.sh` 與 `tests/antigravity_mode_switch_test.sh` 驗證。
 - Regex hooks 是防線不是保證，無法涵蓋混淆、間接執行等所有變形；須搭配
   Claude Code 權限設定、SAST、Secret Manager 與人工審查。

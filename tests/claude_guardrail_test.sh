@@ -402,6 +402,8 @@ with tempfile.TemporaryDirectory() as td:
     skill_header = "## 計畫前可載入技能 Allowlist\n"
     assert skill_header in template, "範本缺少計畫前可載入技能 Allowlist 區段"
     assert "- `claude-security:claude-security`\n" in template
+    assert "- `claude:security`\n" in template
+    assert "- `codex:security`\n" in template
     policy = project / ".claude/orchestration-policy.md"
     listed = {"skill": "claude-security:claude-security"}
 
@@ -412,6 +414,12 @@ with tempfile.TemporaryDirectory() as td:
 
     policy.write_text(template, encoding="utf-8")
     assert_allowed(skill_check(listed))
+    assert_allowed(skill_check({"skill": "claude:security"}))
+    assert_allowed(skill_check({"skill": "codex:security"}))
+    assert_allowed(skill_check({"command": "rg -n 'eval|exec' ."}, tool="Bash"))
+    assert_allowed(skill_check({"command": "nl -ba a.py | sed -n '1,50p'"}, tool="Bash"))
+    assert_denied(skill_check({"command": "rg x | tee out"}, tool="Bash"), "找不到拆解文件")
+    assert_denied(skill_check({"command": "sed -n '1w out' a"}, tool="Bash"), "找不到拆解文件")
     for tool_input in (
         {"skill": "claude-security"},
         {"skill": "claude-security:scan"},

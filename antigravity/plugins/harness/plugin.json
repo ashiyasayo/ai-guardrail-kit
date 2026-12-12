@@ -1,0 +1,9 @@
+{
+  "name": "harness",
+  "version": "0.1.0",
+  "description": "人類核准與安全底線模式：寫入與非唯讀終端命令前必須取得人類建立的 60 分鐘核准旗標（.antigravity/guardrail/.plan_approved），並永久阻擋危險指令、攔截明文憑證、於送模前阻擋提示個資及自動遮罩寫入個資。與其他三種模式互斥。",
+  "author": {
+    "name": "ai-guardrail-kit"
+  },
+  "repository": "https://github.com/ashiyasayo/ai-guardrail-kit"
+}

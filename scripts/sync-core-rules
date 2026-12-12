@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# 將平台無關的規則引擎核心（shared/core/）同步至四個平台共用的 shared/<platform>/ 目錄。
+script_dir=$(cd "$(dirname "$0")" && pwd -P)
+repo=${AI_GUARDRAIL_ROOT:-$(cd "$script_dir/.." && pwd -P)}
+mode=write
+
+case ${1:-} in
+  '') ;;
+  --check) mode=check ;;
+  --help|-h)
+    printf 'usage: sync-core-rules [--check]\n'
+    exit 0
+    ;;
+  *)
+    printf 'sync-core-rules: unknown option: %s\n' "$1" >&2
+    exit 2
+    ;;
+esac
+
+[[ -d $repo/shared/core ]] || {
+  printf 'sync-core-rules: invalid repository root: %s\n' "$repo" >&2
+  exit 1
+}
+
+validate_parent_dirs() {
+  local target=$1
+  local rel=${target#"$repo/"}
+  local current=$repo
+  local dir_part
+  dir_part=$(dirname "$rel")
+  IFS='/' read -r -a components <<< "$dir_part"
+  for component in "${components[@]}"; do
+    [[ $component == "." ]] && continue
+    current="$current/$component"
+    if [[ -L $current ]]; then
+      printf 'sync-core-rules: refusing symlink parent: %s\n' "$current" >&2
+      return 1
+    fi
+  done
+}
+
+sync_file() {
+  local source=$1 target=$2
+  [[ -f $source && ! -L $source ]] || {
+    printf 'sync-core-rules: invalid source: %s\n' "$source" >&2
+    return 1
+  }
+  validate_parent_dirs "$target" || return 1
+  [[ ! -L $target ]] || {
+    printf 'sync-core-rules: refusing symlink target: %s\n' "$target" >&2
+    return 1
+  }
+  if [[ -f $target ]] && cmp -s "$source" "$target"; then
+    return 0
+  fi
+  if [[ $mode == check ]]; then
+    printf 'Core rule copy is out of sync: %s\n' "${target#"$repo/"}" >&2
+    return 1
+  fi
+  mkdir -p "$(dirname "$target")"
+  cp -p "$source" "$target"
+  printf 'Synced %s\n' "${target#"$repo/"}"
+}
+
+for platform in claude codex copilot antigravity; do
+  sync_file "$repo/shared/core/pii_patterns.py" "$repo/shared/$platform/pii_patterns.py"
+  sync_file "$repo/shared/core/secret_rules.py" "$repo/shared/$platform/secret_rules.py"
+done
+
+for platform in claude codex antigravity; do
+  sync_file "$repo/shared/core/dangerous_command_rules.py" "$repo/shared/$platform/dangerous_command_rules.py"
+  sync_file "$repo/shared/core/readonly_bash_rules.py" "$repo/shared/$platform/readonly_bash_rules.py"
+done

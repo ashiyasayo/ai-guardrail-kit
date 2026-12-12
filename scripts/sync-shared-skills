@@ -25,6 +25,7 @@ target_roots=(
   "integrated-harness/.claude/skills"
   "claude/plugins/integrated-harness/skills"
   "codex/plugins/ai-guardrail-loader/skills"
+  "antigravity/plugins/integrated-harness/skills"
 )
 
 validate_target_root() {

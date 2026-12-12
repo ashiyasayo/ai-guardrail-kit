@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if ! python3 -V >/dev/null 2>&1 && python -V >/dev/null 2>&1; then
+  python3() { python "$@"; }
+fi
+export PYTHONUTF8=${PYTHONUTF8:-1}
+
+state=${FAKE_AGY_STATE_DIR:?FAKE_AGY_STATE_DIR is required}
+mkdir -p "$state"
+printf '%s\n' "$*" >> "$state/calls.log"
+
+native_path() {
+  local p=${1:-}
+  if [[ -n $p ]] && command -v cygpath >/dev/null 2>&1; then
+    cygpath -m "$p"
+  else
+    printf '%s\n' "$p"
+  fi
+}
+
+[[ ${1:-} == plugin ]] || { printf 'fake agy: unsupported command %s\n' "${1:-}" >&2; exit 2; }
+sub=${2:-}
+shift 2 || true
+
+case $sub in
+  list)
+    [[ ${1:-} == --json ]] || { printf 'fake agy: expected --json\n' >&2; exit 2; }
+    python3 - "$(native_path "$state/plugins.json")" <<'PY'
+import json, pathlib, sys
+p = pathlib.Path(sys.argv[1])
+print(p.read_text(encoding="utf-8") if p.exists() else "[]")
+PY
+    ;;
+  install)
+    target=${1:?missing install target}
+    python3 - "$(native_path "$state/plugins.json")" "$(native_path "$target")" <<'PY'
+import json, os, pathlib, sys
+db = pathlib.Path(sys.argv[1])
+target = pathlib.Path(sys.argv[2])
+manifest = json.loads((target / "plugin.json").read_text(encoding="utf-8"))
+name = manifest.get("name") or target.name
+if os.environ.get("FAKE_AGY_FAIL_INSTALL") == name:
+    raise SystemExit(42)
+items = json.loads(db.read_text(encoding="utf-8")) if db.exists() else []
+by_name = {item["name"]: item for item in items}
+enabled = os.environ.get("FAKE_AGY_INSTALL_DISABLED", "0") != "1"
+by_name[name] = {
+    "name": name,
+    "enabled": enabled,
+    "version": manifest.get("version", ""),
+    "path": str(target.resolve()),
+}
+db.write_text(json.dumps(list(by_name.values()), sort_keys=True), encoding="utf-8")
+PY
+    ;;
+  uninstall)
+    name=${1:?missing plugin name}
+    if [[ ${FAKE_AGY_FAIL_UNINSTALL:-} == "$name" ]]; then
+      exit 42
+    fi
+    python3 - "$(native_path "$state/plugins.json")" "$name" <<'PY'
+import json, pathlib, sys
+db = pathlib.Path(sys.argv[1])
+name = sys.argv[2]
+items = json.loads(db.read_text(encoding="utf-8")) if db.exists() else []
+items = [item for item in items if item.get("name") != name]
+db.write_text(json.dumps(items, sort_keys=True), encoding="utf-8")
+PY
+    ;;
+  enable|disable)
+    name=${1:?missing plugin name}
+    want=True
+    [[ $sub == disable ]] && want=False
+    python3 - "$(native_path "$state/plugins.json")" "$name" "$want" <<'PY'
+import json, pathlib, sys
+db = pathlib.Path(sys.argv[1])
+name = sys.argv[2]
+want = sys.argv[3] == "True"
+items = json.loads(db.read_text(encoding="utf-8")) if db.exists() else []
+found = False
+for item in items:
+    if item.get("name") == name:
+        item["enabled"] = want
+        found = True
+if not found:
+    raise SystemExit(1)
+db.write_text(json.dumps(items, sort_keys=True), encoding="utf-8")
+PY
+    ;;
+  validate)
+    target=${1:-.}
+    python3 - "$(native_path "$target")" <<'PY'
+import json, pathlib, sys
+target = pathlib.Path(sys.argv[1])
+manifest = json.loads((target / "plugin.json").read_text(encoding="utf-8"))
+assert manifest.get("version"), "missing version"
+assert (target / "hooks.json").is_file(), "missing hooks.json"
+print(json.dumps({"dir": str(target), "name": manifest.get("name", target.name), "findings": []}))
+PY
+    ;;
+  *)
+    printf 'fake agy: unsupported plugin subcommand %s\n' "$sub" >&2
+    exit 2
+    ;;
+esac
