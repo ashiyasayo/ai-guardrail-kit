@@ -1,0 +1,9 @@
+{
+  "name": "sensitive-data-guard",
+  "version": "0.1.0",
+  "description": "敏感資料保護獨立模式：以 PreToolUse 攔截明文憑證並自動去識別化寫入內容中的個資，並以 PreInvocation 在提示詞送入模型前阻擋疑似個資。不包含拆解、危險命令或人工核准；與其他三種模式互斥。",
+  "author": {
+    "name": "ai-guardrail-kit"
+  },
+  "repository": "https://github.com/ashiyasayo/ai-guardrail-kit"
+}

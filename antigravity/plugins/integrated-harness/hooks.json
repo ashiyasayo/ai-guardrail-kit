@@ -1,0 +1,30 @@
+{
+  "ai-guardrail-integrated-harness": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "./hooks/launch.sh SessionStart inject_protocol.py",
+        "timeout": 10
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./hooks/launch.sh PreToolUse guard.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "./hooks/launch.sh PreInvocation block_pii_prompt.py",
+        "timeout": 10
+      }
+    ]
+  }
+}

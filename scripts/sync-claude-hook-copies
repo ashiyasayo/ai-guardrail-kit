@@ -34,11 +34,11 @@ sync_file() {
     printf 'sync-claude-hook-copies: invalid source: %s\n' "$source" >&2
     return 1
   }
-  [[ ! -e $target || ! -L $target ]] || {
+  [[ ! -L $target ]] || {
     printf 'sync-claude-hook-copies: refusing symlink target: %s\n' "$target" >&2
     return 1
   }
-  if cmp -s "$source" "$target"; then
+  if [[ -f $target ]] && cmp -s "$source" "$target"; then
     return 0
   fi
   if [[ $mode == check ]]; then
@@ -58,10 +58,21 @@ target_dirs=(
   "harness/.claude/hooks"
   "integrated-harness/.claude/hooks"
 )
-filenames=(pii_patterns.py block_pii_prompt.py redact_sensitive_info.py)
+filenames=(pii_patterns.py block_pii_prompt.py redact_sensitive_info.py secret_rules.py)
 
 for target_dir in "${target_dirs[@]}"; do
   for filename in "${filenames[@]}"; do
     sync_file "$repo/shared/claude/$filename" "$repo/$target_dir/$filename"
   done
+done
+
+danger_target_dirs=(
+  "claude/plugins/harness/hooks"
+  "claude/plugins/integrated-harness/hooks"
+  "harness/.claude/hooks"
+  "integrated-harness/.claude/hooks"
+)
+for target_dir in "${danger_target_dirs[@]}"; do
+  sync_file "$repo/shared/claude/dangerous_command_rules.py" "$repo/$target_dir/dangerous_command_rules.py"
+  sync_file "$repo/shared/claude/readonly_bash_rules.py" "$repo/$target_dir/readonly_bash_rules.py"
 done

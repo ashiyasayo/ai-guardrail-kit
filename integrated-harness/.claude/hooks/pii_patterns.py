@@ -1,27 +1,17 @@
-#!/usr/bin/env python3
+"""平台無關的個資偵測與遮罩規則核心（唯一事實來源）。
+
+僅使用 Python 3.9+ 標準函式庫，不含任何 I/O 或平台 hook 協定。
 """
-pii_patterns.py — 個資偵測規則的單一事實來源。
 
-供 redact_sensitive_info.py（PreToolUse，去識別化後放行）與
-block_pii_prompt.py（UserPromptSubmit，整段阻擋）共用，避免兩層防線
-各自維護一份規則造成漂移。本檔案不是 hook 進入點，不含任何 I/O。
+from __future__ import annotations
 
-規則契約（RULES）為 4-tuple：(名稱, 已編譯 regex, 遮罩函式, 驗證函式)。
-判定命中 = regex 命中 AND（驗證函式為 None 或 驗證函式(match) 回傳 True）。
-驗證函式讓需要額外邏輯的規則（如信用卡 Luhn checksum）也能納入，而不必
-放寬 regex 造成大量誤判。
-
-各規則設計取捨：
-- 信用卡卡號：放寬為 13–19 碼（含連續無分隔），改以 Luhn checksum 過濾誤判。
-- 學號、護照號碼：採「標籤錨定」——必須鄰近出現標籤關鍵字才觸發。台灣學號
-  無全國統一格式且與身分證字號、任意編號高度重疊；ROC 護照為純數字且無公開
-  檢查碼。裸偵測會造成大量誤判，故要求標籤，屬精確率優先的取捨，無法涵蓋
-  無標籤的裸資料（見 harness/MAINTENANCE.md、integrated-harness/MAINTENANCE.md）。
-"""
 import re
+from typing import Callable, List, Match, Optional, Pattern, Tuple
 
 TAIWAN_ID_PATTERN = re.compile(r"\b[A-Za-z][1289]\d{8}\b")
-MOBILE_PATTERN = re.compile(r"(?:\+886[- ]?9\d{2}[- ]?\d{3}[- ]?\d{3}|\b09\d{2}[- ]?\d{3}[- ]?\d{3})\b")
+MOBILE_PATTERN = re.compile(
+    r"(?:\+886[- ]?9\d{2}[- ]?\d{3}[- ]?\d{3}|\b09\d{2}[- ]?\d{3}[- ]?\d{3})\b"
+)
 EMAIL_PATTERN = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 # 台灣地址：縣市＋（區／鄉／鎮／市）＋路／街／大道／村里鄰＋巷弄＋門牌號（含之幾號、全形數字）
 TAIWAN_ADDRESS_PATTERN = re.compile(
@@ -34,7 +24,6 @@ TAIWAN_ADDRESS_PATTERN = re.compile(
 # 避免誤判一般長數字（如訂單編號）
 CREDIT_CARD_PATTERN = re.compile(r"\b\d(?:[ -]?\d){12,18}\b")
 # 學號：標籤錨定（學號／學生證號／student id／student number）＋英數編號。
-# 需要標籤才觸發，(?!\d) 確保編號未被更長的數字截斷。
 STUDENT_ID_PATTERN = re.compile(
     r"(?i)(學號|學生證號|student\s*(?:id|number))([\s:：#]*)([A-Za-z]?\d{6,10})(?!\d)"
 )
@@ -52,7 +41,7 @@ _TW_ID_LETTER_MAP = {
 }
 
 
-def _taiwan_id_valid(match: re.Match) -> bool:
+def _taiwan_id_valid(match: Match[str]) -> bool:
     """台灣身分證與新式外來人口統一證號（8/9）加權檢核碼驗證。"""
     value = match.group(0).upper()
     code = _TW_ID_LETTER_MAP.get(value[0])
@@ -64,12 +53,12 @@ def _taiwan_id_valid(match: re.Match) -> bool:
     return sum(d * w for d, w in zip(digits, weights)) % 10 == 0
 
 
-def _mask_id(match: re.Match) -> str:
+def _mask_id(match: Match[str]) -> str:
     value = match.group(0)
     return value[:2] + "*" * (len(value) - 3) + value[-1]
 
 
-def _mask_mobile(match: re.Match) -> str:
+def _mask_mobile(match: Match[str]) -> str:
     raw = match.group(0)
     digits = re.sub(r"[^0-9]", "", raw)
     if raw.startswith("+886") and len(digits) == 12:
@@ -77,33 +66,32 @@ def _mask_mobile(match: re.Match) -> str:
     return digits[:4] + "*" * 3 + digits[-3:]
 
 
-def _mask_email(match: re.Match) -> str:
+def _mask_email(match: Match[str]) -> str:
     local, _, domain = match.group(0).partition("@")
     masked_local = local[0] + "*" * max(len(local) - 1, 1)
     return f"{masked_local}@{domain}"
 
 
-def _mask_address(match: re.Match) -> str:
+def _mask_address(match: Match[str]) -> str:
     value = match.group(0)
-    # 保留縣市／行政區辨識度，門牌與路名細節遮罩
     keep = re.match(r"[一-龥]{2,3}(?:縣|市)[一-龥]{0,6}(?:區|鄉|鎮|市)?", value)
     prefix = keep.group(0) if keep else value[:3]
     return prefix + "＊" * max(len(value) - len(prefix), 1)
 
 
-def _mask_credit_card(match: re.Match) -> str:
+def _mask_credit_card(match: Match[str]) -> str:
     digits = re.sub(r"[^0-9]", "", match.group(0))
     return digits[:4] + " **** **** " + digits[-4:]
 
 
-def _mask_labeled_number(match: re.Match) -> str:
-    """遮罩標籤錨定規則（學號／護照）的編號部分，保留標籤與分隔符與編號首字。"""
+def _mask_labeled_number(match: Match[str]) -> str:
+    """遮罩標籤錨定規則（學號／護照）的編號部分，保留標籤、分隔符與編號首字。"""
     label, separator, number = match.group(1), match.group(2), match.group(3)
     masked = number[:1] + "*" * max(len(number) - 1, 1)
     return f"{label}{separator}{masked}"
 
 
-def _luhn_valid(match: re.Match) -> bool:
+def _luhn_valid(match: Match[str]) -> bool:
     """信用卡 Luhn checksum 驗證，過濾非卡號的長數字。"""
     digits = [int(char) for char in re.sub(r"[^0-9]", "", match.group(0))]
     if not 13 <= len(digits) <= 19:
@@ -118,9 +106,10 @@ def _luhn_valid(match: re.Match) -> bool:
     return checksum % 10 == 0
 
 
-# （規則名稱, 正規表示式, 遮罩函式, 驗證函式）
-# 驗證函式為 None 代表 regex 命中即算命中；否則需再通過驗證函式才算命中。
-RULES = (
+Validator = Optional[Callable[[Match[str]], bool]]
+Rule = Tuple[str, Pattern[str], Callable[[Match[str]], str], Validator]
+
+RULES: Tuple[Rule, ...] = (
     ("台灣身分證字號", TAIWAN_ID_PATTERN, _mask_id, _taiwan_id_valid),
     ("手機號碼", MOBILE_PATTERN, _mask_mobile, None),
     ("Email", EMAIL_PATTERN, _mask_email, None),
@@ -129,3 +118,30 @@ RULES = (
     ("學號", STUDENT_ID_PATTERN, _mask_labeled_number, None),
     ("護照號碼", PASSPORT_PATTERN, _mask_labeled_number, None),
 )
+
+
+def find_pii_kinds(text: str) -> List[str]:
+    """回傳命中的個資種類名稱清單（去重保序）。"""
+    kinds: List[str] = []
+    for kind, pattern, _mask, validator in RULES:
+        if kind in kinds:
+            continue
+        for match in pattern.finditer(text):
+            if validator is None or validator(match):
+                kinds.append(kind)
+                break
+    return kinds
+
+
+def redact_text(text: str) -> Tuple[str, List[str]]:
+    """對文字套用所有 PII 規則遮罩，回傳（去識別化後內容, 命中種類清單）。"""
+    hit_kinds: List[str] = []
+    for kind, pattern, mask, validator in RULES:
+        def _sub(match: Match[str], _kind: str = kind, _mask=mask, _validator=validator) -> str:
+            if _validator is not None and not _validator(match):
+                return match.group(0)
+            if _kind not in hit_kinds:
+                hit_kinds.append(_kind)
+            return _mask(match)
+        text = pattern.sub(_sub, text)
+    return text, hit_kinds

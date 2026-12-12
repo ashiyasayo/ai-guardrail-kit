@@ -85,16 +85,17 @@ feature 及實際 sandbox 執行仍未驗證。完整影響矩陣見
 | 平台 | 模式 | 發佈型態 | 主要來源或入口 | 一致性保障 |
 | --- | --- | --- | --- | --- |
 | Claude | `decomposition-gate` | copy-in、marketplace | `decomposition-gate/.claude/`、`claude/plugins/decomposition-gate/` | 協定與注入 hook 逐位元組比對、marketplace 結構測試、smoke test |
-| Claude | `sensitive-data-guard` | marketplace | `shared/claude/`、`claude/plugins/sensitive-data-guard/` | shared 同步檢查及 PII 行為測試 |
-| Claude | `harness` | copy-in、marketplace | `shared/claude/`、`harness/.claude/`、`claude/plugins/harness/` | shared 同步、copy-in parity 及 hook 行為測試 |
-| Claude | `integrated-harness` | copy-in、marketplace | `shared/claude/`、`shared/skills/`、`integrated-harness/`、`claude/plugins/integrated-harness/` | 協定與技能同步、copy-in parity、orchestration 與 hook 行為測試 |
-| Claude | 四種模式 | marketplace／selector（project、local、user） | `shared/claude/`、`claude/plugins/`、`scripts/claude-mode-lib.sh` | shared 同步、marketplace、三 scope mode switch 及 guardrail 測試 |
+| Claude | `sensitive-data-guard` | marketplace | `shared/core/`、`shared/claude/`、`claude/plugins/sensitive-data-guard/` | core/shared 同步檢查及 PII/憑證行為測試 |
+| Claude | `harness` | copy-in、marketplace | `shared/core/`、`shared/claude/`、`harness/.claude/`、`claude/plugins/harness/` | core/shared 同步、copy-in parity 及 hook 行為測試 |
+| Claude | `integrated-harness` | copy-in、marketplace | `shared/core/`、`shared/claude/`、`shared/skills/`、`integrated-harness/`、`claude/plugins/integrated-harness/` | core/shared 與技能同步、copy-in parity、orchestration 與 hook 行為測試 |
+| Claude | 四種模式 | marketplace／selector（project、local、user） | `shared/core/`、`shared/claude/`、`claude/plugins/`、`scripts/claude-mode-lib.sh` | core/shared 同步、marketplace、三 scope mode switch 及 guardrail 測試 |
 | Claude | 四種模式 | native user fallback | Claude 原生 `plugin install --scope user`；不經 repository selector | marketplace 文件與 CLI 操作契約測試 |
-| Codex | 四種模式 | runtime archive／selector（project、local、user） | `shared/codex/`、`codex/plugins/`、`scripts/codex-runtime-manager.py` | manifest/archive/cache、A/B scope、offline、rollback 測試 |
+| Codex | 四種模式 | runtime archive／selector（project、local、user） | `shared/core/`、`shared/codex/`、`codex/plugins/`、`scripts/codex-runtime-manager.py` | core/shared 同步、manifest/archive/cache、A/B scope、offline、rollback 測試 |
 | Codex | loader | marketplace／global install | `shared/skills/`、`codex/plugins/ai-guardrail-loader/`、`$CODEX_HOME/guardrail/` | 共用技能同步、loader bootstrap、hook slot、plugin-id 與 rollback 測試 |
 | Codex | `integrated-harness` | global compatibility wrapper | `scripts/install-codex-global-integrated-harness`、user selector | policy 不覆寫、legacy marker 遷移測試 |
 | Copilot | `decomposition-gate` | copy-in | `shared/copilot/`、`copilot/plugins/decomposition-gate/` | shared 同步檢查、Copilot smoke test；Preview 平台限制另見相關文件 |
-| Copilot | `sensitive-data-guard` | copy-in | `shared/copilot/`、`copilot/plugins/sensitive-data-guard/` | shared 同步檢查、三平台 PII 行為一致性測試、Copilot smoke test |
+| Copilot | `sensitive-data-guard` | copy-in | `shared/core/`、`shared/copilot/`、`copilot/plugins/sensitive-data-guard/` | core/shared 同步檢查、四平台 PII 與憑證行為測試、Copilot smoke test |
+| Antigravity | 四種模式 | 原生 plugin／selector（project、user） | `shared/core/`、`shared/antigravity/`、`shared/skills/`、`antigravity/plugins/`、`scripts/antigravity-mode-lib.sh` | core/shared 同步、技能同步、四平台 PII 一致性、實機契約對應 guardrail 與兩 scope mode switch 測試、`agy plugin validate --strict` |
 
 若某次變更對矩陣中的版本不適用，交付說明必須列出該版本及原因。已有 `shared/`
 單一事實來源的功能一律先改來源再同步；無法共用檔案者以共同測試語料驗證行為，
@@ -162,14 +163,16 @@ Copilot 的 `PreToolUse` 設計上依序執行秘密檢查與個資檢查，任�
 Bash，因改寫指令字串會破壞語法；deny 無此問題）。這三項為刻意的平台差異，
 記錄於 `.docs/vault/decisions/2026-07-31-copilot-sensitive-data-guard.md`。
 
-規則引擎只使用 Python 標準函式庫。三平台的 PII 規則各有唯一審核來源：Claude
-位於 `shared/claude/`（PII 三件組），Codex 位於 `shared/codex/`，Copilot 位於
-`shared/copilot/`；發佈的 plugin 與 copy-in 保留可攜副本，分別由
-`scripts/sync-claude-hook-copies`、`scripts/sync-codex-hook-copies` 與
-`scripts/sync-copilot-hook-copies` 檢查同步。三份來源的規則行為由
-`tests/pii_cross_platform_parity_test.sh` 以共同語料守護（命中種類與遮罩輸出須完全
-一致），不依靠人工記憶維持。平台 hook 協定不同，但敏感資料規則保持對等；
-產品邊界則有上述刻意差異。
+規則引擎（PII 偵測與遮罩、硬編碼憑證偵測、危險指令檢查、唯讀終端檢索判定）只使用 Python 3.9+ 標準函式庫，
+以 **`shared/core/` 為唯一平台無關核心**（`pii_patterns.py`、`secret_rules.py`、
+`dangerous_command_rules.py`、`readonly_bash_rules.py`），並透過兩階段同步鏈確保各發佈包獨立可攜：
+`scripts/sync-core-rules` 先從 `shared/core/` 同步至 `shared/{claude,codex,copilot,antigravity}/`，
+再由各平台的 `scripts/sync-*-hook-copies`（已整合於 `scripts/sync-all`）同步至發佈 plugin
+與 copy-in 目錄；各平台只保留薄協定轉接層負責工具欄位萃取與輸出格式。
+`tests/core_rules_sync_test.sh` 與 `tests/pii_cross_platform_parity_test.sh` 守護核心與四平台
+規則一致性。平台 hook 協定不同，但敏感資料與危險指令規則保持對等；
+Copilot 產品邊界另有上述刻意差異，Antigravity 則透過 `PreInvocation`（`terminationBehavior: "terminate"`）
+於送模前阻擋提示個資，並透過 `PreToolUse` 的 `overwrite` 欄位對寫入工具去識別化後放行。
 
 ## 安全邊界
 
@@ -226,3 +229,34 @@ Codex／Copilot 另建版號檔案，以免產生無平台讀取、無機制同�
 - **狀態**：Windows 僅有 2026-07-24 舊環境實機紀錄，macOS／Linux 附帶未驗。
   `sensitive-data-guard` 的 `UserPromptSubmit` 阻擋輸出形狀尚未實機驗證，該道防線在
   驗證前不可宣稱有效；`send_to_terminal` 未納入涵蓋範圍。決策與踩坑見 `.docs/vault/`。
+
+## Antigravity CLI (`agy`) 平台架構
+
+第四平台支援全部四種互斥模式（`decomposition-gate`、`sensitive-data-guard`、`harness`、
+`integrated-harness`），位於 `antigravity/plugins/<mode>/`，共用來源集中於
+`shared/antigravity/`（hook 與協定）及 `shared/skills/`（五個工作流技能）。
+設計決策與 2026-12-12 macOS `agy 1.5.29` Phase 0 實機 Spike 證據記錄於
+`.docs/vault/decisions/2026-12-12-antigravity-cli-support.md`。
+
+- **原生 Plugin 佈局與 `.agents/` 隔離**：Antigravity 原生 plugin 須將 `plugin.json`
+  （含 `version`）與 `hooks.json` 置於 plugin 根目錄。因本儲存庫根目錄的 `.agents/plugins/`
+  已承載 Codex `marketplace.json`，Antigravity 原始套件置於 `antigravity/plugins/`，
+  專案內護欄產物置於 `.antigravity/guardrail/`（拆解檔、核准紀錄與專案政策），
+  個人政策 fallback 位於 `~/.gemini/guardrail/orchestration-policy.md`。
+- **Fail-open 緩解與 ASCII-safe JSON**：Antigravity 對 user／workspace `hooks.json`
+  的非零結束碼、找不到直譯器、非法 JSON 或未知欄位採 fail-open。所有事件統一由
+  `hooks/launch.sh` 探測 Python 3.9+（支援 `AI_GUARDRAIL_PYTHON` 嚴格覆寫）並緩衝 stdout；
+  若執行失敗或輸出為空，對 `PreToolUse` 一律輸出 `{"decision":"deny",...}` + `exit 0`
+  （`PreInvocation`／`SessionStart` 則輸出 `{}` 避免無法恢復的提示鎖死）。**hook timeout
+  仍屬宿主級 fail-open**。
+- **事件與工具涵蓋**：
+  - `PreToolUse`：`toolCall.{name, args}` 涵蓋 `write_file`、`edit_file`、`run_command`、
+    `manage_task(send_input)`、`run_workflow`、`mcp_agy-fast_fast_apply_edits`、
+    `mcp_agy-fast_fast_run_checks` 與 `call_mcp_tool`（及未列為唯讀的 `mcp_*`）。
+    `exit_plan_mode` 亦經 `PreToolUse`，故將唯讀與規劃工具納入 `PRE_PLAN_SAFE_TOOLS`。
+  - `PreInvocation`：於 `invocationNum == 0` 檢查 `lastUserInput`，命中個資即以
+    `terminationBehavior: "terminate"` 與 `injectSteps.errorMessage` 於送模前中止。
+  - `SessionStart`：以 `conversationId != rootConversationId` 區分主代理與子代理，分別注入
+    主協定（`integrated-harness` 含 `ORCHESTRATOR.md`）或 `reasoning-protocol-subagent.md`。
+- **已知平台邊界**：`hooks.json` 僅提供單一 `command` 欄位（Unix `sh -c`／Windows `cmd /c`），
+  目前僅於 macOS 完成實機 Spike；Windows 環境尚未實機驗證。

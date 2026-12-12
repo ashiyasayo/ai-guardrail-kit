@@ -354,9 +354,9 @@ Claude `integrated-harness` 與 Codex loader 提供 `$brainstorming` 與
 或安裝完整 Superpowers plugin。`orchestration-policy.md` 不需新增對應欄位，因為技能
 路由不是授權政策。
 
-Claude `integrated-harness` 的其他技能（例如 `claude-security:claude-security`）預設要先
+Claude `integrated-harness` 的其他技能（例如 `claude-security:claude-security`、`claude:security`）預設要先
 完成拆解才能載入；人類可在政策檔 `## 計畫前可載入技能 Allowlist` 以反引號清單列出完整
-技能名稱，讓它們在拆解前載入。範本預設列入 `claude-security:claude-security`。這只解除
+技能名稱，讓它們在拆解前載入。範本預設列入 `claude-security:claude-security`、`claude:security` 與 `codex:security`。這只解除
 載入這一步，技能內的 Bash、寫入、代理派工與工作流程仍受計畫、核准與 strict allowlist
 管制。專案與個人層級都沒有政策檔時，plugin 版唯讀改用內附範本（預設 `strict`），不寫入
 專案。
@@ -413,3 +413,49 @@ scripts/sync-copilot-hook-copies --check    # 驗證無漂移
 若 Windows 探測不到 python，設定環境變數 `GUARDRAIL_PYTHON` 指向直譯器完整路徑。
 新版 Copilot harness 尚未完成實機驗證；行為與限制見
 [`copilot/plugins/decomposition-gate/README.md`](copilot/plugins/decomposition-gate/README.md)。
+
+## Antigravity CLI (`agy`)
+
+Antigravity CLI 支援四種互斥模式（`decomposition-gate`、`sensitive-data-guard`、`harness`、
+`integrated-harness`），專案範圍會安裝至 `<project>/.agents/plugins/<mode>/`，使用者範圍則透過
+`agy plugin` 管理。
+
+```bash
+# 專案範圍安裝與切換（預設 scope 為 project）
+./scripts/select-antigravity-mode integrated-harness --scope project /path/to/project
+./scripts/verify-antigravity-mode integrated-harness --scope project /path/to/project
+
+# 使用者全域範圍安裝與切換
+./scripts/select-antigravity-mode integrated-harness --scope user
+./scripts/verify-antigravity-mode integrated-harness --scope user
+
+# 移除目前受管模式
+./scripts/select-antigravity-mode --remove --scope project /path/to/project
+./scripts/verify-antigravity-mode --no-managed-mode --scope project /path/to/project
+```
+
+也可直接以原生 `agy` 驗證或安裝任一模式目錄：
+
+```bash
+agy plugin validate antigravity/plugins/integrated-harness --strict --json
+agy plugin install "$(pwd)/antigravity/plugins/integrated-harness"
+```
+
+`integrated-harness` 的 `strict` 模式人類核准命令由閘門於 deny 訊息動態顯示，形式為：
+
+```bash
+python3 /path/to/plugin/hooks/approve_plan.py --project-dir "/path/to/project"
+```
+
+`harness` 的核准旗標由人類於終端機建立（有效 60 分鐘）：
+
+```bash
+mkdir -p /path/to/project/.antigravity/guardrail && touch /path/to/project/.antigravity/guardrail/.plan_approved
+```
+
+維護者同步 Antigravity 共用 hook、協定與技能副本：
+
+```bash
+./scripts/sync-antigravity-hook-copies --check
+./scripts/sync-all --check
+```

@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 from hook_protocol import deny, load_event, project_root
 from approval import is_review_artifact_patch, require_approval
+from readonly_bash_rules import is_read_only_bash
 
 PLAN = ".codex/guardrail/plan/decomposition.md"
 POLICY = ".codex/guardrail/orchestration-policy.md"
@@ -17,25 +18,6 @@ UNSAFE = re.compile(
     r"-(?:delete|exec|execdir|ok|okdir|fprint|fprintf|fls)\b"
 )
 GUARDRAIL_DIR_PATTERN = re.compile(r"(?:^|[/\\\s'\"=:])\.codex[/\\]guardrail(?![A-Za-z0-9_-])")
-READ_ONLY_COMMANDS = {
-    "ls", "cat", "head", "tail", "grep", "rg", "pwd", "which",
-    "file", "wc", "diff", "stat", "du", "ps", "printenv",
-}
-READ_ONLY_GIT_SUBCOMMANDS = {"status", "log", "diff", "show", "branch", "rev-parse"}
-DISALLOWED_READ_FLAGS = {"--pre", "--hostname-bin", "--ext-diff", "--textconv", "--output"}
-
-def readonly_command(cmd):
-    if not isinstance(cmd, str) or UNSAFE.search(cmd): return False
-    try: tokens = shlex.split(cmd)
-    except ValueError: return False
-    if not tokens: return False
-    if any(token.split("=", 1)[0] in DISALLOWED_READ_FLAGS for token in tokens[1:]): return False
-    if tokens[0] in READ_ONLY_COMMANDS: return True
-    if len(tokens) > 1 and tokens[0] == "git" and tokens[1] in READ_ONLY_GIT_SUBCOMMANDS:
-        if tokens[1] == "branch":
-            return len(tokens) == 2 or all(token in {"--list", "--show-current", "-a", "-r", "-v", "-vv"} for token in tokens[2:])
-        return True
-    return False
 
 def section(text, heading):
     lines = text.splitlines()
@@ -230,7 +212,7 @@ def main():
     if os.environ.get("AI_GUARDRAIL_GLOBAL_DEFAULT") == "1" and not (root / PLAN).exists(): return
     tool, data = event["tool_name"], event["tool_input"]
     # 唯讀探索必須能在計畫建立前執行，否則模型無法蒐集撰寫安全範圍所需的事實。
-    if tool == "Bash" and readonly_command(data.get("command")): return
+    if tool == "Bash" and is_read_only_bash(data.get("command")): return
     mode, allowlist = policy(root)
     if tool == "apply_patch":
         if is_review_artifact_patch(event, root): return

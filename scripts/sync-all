@@ -21,10 +21,12 @@ case ${1:-} in
 esac
 
 sync_scripts=(
+  sync-core-rules
   sync-claude-hook-copies
   sync-codex-hook-copies
   sync-codex-loader-copies
   sync-copilot-hook-copies
+  sync-antigravity-hook-copies
   sync-shared-skills
 )
 

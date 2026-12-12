@@ -56,6 +56,8 @@ Bash、寫入、代理派工與工作流程仍各自受計畫、核准與上方 
 ## 計畫前可載入技能 Allowlist
 
 - `claude-security:claude-security`
+- `claude:security`
+- `codex:security`
 
 ## 單位與技術堆疊
 

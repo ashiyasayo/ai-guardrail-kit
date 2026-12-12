@@ -1,0 +1,23 @@
+{
+  "ai-guardrail-decomposition-gate": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "./hooks/launch.sh SessionStart inject_protocol.py",
+        "timeout": 10
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./hooks/launch.sh PreToolUse decomposition_gate.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

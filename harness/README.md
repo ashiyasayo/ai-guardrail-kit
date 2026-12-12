@@ -188,8 +188,8 @@ echo '{"tool_name":"Write","tool_input":{"file_path":"note.md","content":"身分
 ## 維護
 
 - 新增紅線指令：修改 `block_dangerous_commands.py` 的 `DANGEROUS_PATTERNS`
-- 擴充唯讀白名單：修改 `plan_gate.py` 的 `READ_ONLY_COMMAND_PREFIXES`；
-  不安全 shell 結構定義於 `UNSAFE_SHELL_PATTERN`（單一規則，勿逐指令列舉）
+- 擴充唯讀白名單與管線檢查：修改共用核心 `shared/core/readonly_bash_rules.py`
+  （`harness` 之 `plan_gate.py` 委派該模組並設 `allow_echo=True`，完成後執行 `scripts/sync-all`）
 - 新增憑證樣式：修改 `block_secrets.py` 的 `SECRET_PATTERNS`
 - 任何修改後，以上方測試指令回歸驗證放行/攔截行為
 - 設計理由、與 `integrated-harness` 同名 hook 的差異，以及修補共用規則時的

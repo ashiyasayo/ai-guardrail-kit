@@ -325,9 +325,10 @@ with tempfile.TemporaryDirectory() as td:
     approval_required(hp, event(project, tool_input={"command": review_patch.replace(review_digest, "draft")}))
     approval_required(hp, event(project))
     assert run(hp, event(project, "Bash", {"command": "git status"})) is None
-    # `find` is intentionally absent from the narrow read-only allowlist.
-    # Even a harmless invocation therefore receives native approval.
-    approval_required(hp, event(project, "Bash", {"command": "find ."}))
+    assert run(hp, event(project, "Bash", {"command": "find ."})) is None
+    assert run(hp, event(project, "Bash", {"command": "git diff | cat"})) is None
+    assert run(hp, event(project, "Bash", {"command": "rg -n 'eval|exec' ."})) is None
+    assert run(hp, event(project, "Bash", {"command": "nl -ba a.py | sed -n '1,50p'"})) is None
     for command in (
         "diff --output=stolen a b",
         "git diff --output=stolen",
@@ -337,7 +338,11 @@ with tempfile.TemporaryDirectory() as td:
         "git show --pre=evil",
         "git status --hostname-bin=evil",
         "git -c diff.external=evil diff",
-        "git diff | cat",
+        "git diff | tee out",
+        "sed -i 's/a/b/' x",
+        "sed -n '1w out' x",
+        "sort -o out x",
+        "uniq in out",
     ):
         approval_required(hp, event(project, "Bash", {"command": command}))
     find_commands_that_must_not_bypass_native_ask = (
@@ -428,7 +433,20 @@ with tempfile.TemporaryDirectory() as td:
     # 唯讀探索不應依賴計畫、模式或一次性操作核准，否則代理無法蒐集建立計畫所需資訊。
     assert run(ip, event(project, "Bash", {"command": "rg --files"})) is None
     assert run(ip, event(project, "Bash", {"command": "git status"})) is None
-    for command in ("git diff --output=stolen", "rg x | cat", "find .", "ls | tee out", "rg foo | xargs rm", "cat a -delete"):
+    assert run(ip, event(project, "Bash", {"command": "rg -n 'eval|exec' ."})) is None
+    assert run(ip, event(project, "Bash", {"command": "nl -ba a.py | sed -n '1,50p'"})) is None
+    assert run(ip, event(project, "Bash", {"command": "git ls-files | head -n 20"})) is None
+    assert run(ip, event(project, "Bash", {"command": "find . -name '*.py'"})) is None
+    for command in (
+        "git diff --output=stolen",
+        "ls | tee out",
+        "rg foo | xargs rm",
+        "cat a -delete",
+        "sed -n '1w out' a",
+        "sort -o out a",
+        "git -c diff.external=evil diff",
+        'rg "$(touch x)" .',
+    ):
         denied(ip, event(project, "Bash", {"command": command}), "缺少有效允許修改範圍")
     assert run(ip, event(project, tool_input={"command": review_patch})) is None
     assert run(ip, event(project, tool_input={"command": plan_patch})) is None

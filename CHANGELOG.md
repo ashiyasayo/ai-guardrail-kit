@@ -8,6 +8,50 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-12
+
+### Added
+
+- 新增 **Antigravity CLI (`agy`)** 完整四模式支援（`decomposition-gate` `0.1.0`、`sensitive-data-guard` `0.1.0`、
+  `harness` `0.1.0`、`integrated-harness` `0.1.0`，位於 `antigravity/plugins/`）：
+  - 以 `shared/antigravity/` 為 hook 與思考協定單一來源（`launch.sh`、`hook_protocol.py`、`pii_patterns.py`、
+    `block_pii_prompt.py`、`redact_sensitive_info.py`、`block_secrets.py`、`block_dangerous_commands.py`、
+    `reasoning-protocol.md`、`reasoning-protocol-subagent.md`），並透過 `PreToolUse` fail-closed 啟動器包裝
+    克服宿主 fail-open 預設。
+  - `PreInvocation`（`invocationNum == 0`）於送模前阻擋提示詞個資；`PreToolUse` 支援 `overwrite` 寫入端個資去識別化，
+    並涵蓋 `write_file`、`edit_file`、`run_command`、`manage_task(send_input)`、`run_workflow`、`mcp_agy-fast_*` 與
+    `call_mcp_tool`（`harness`／`integrated-harness` 另豁免唯讀 `swarm(status/models)` 查詢，並管制 `add`/`kill`/`model`/`title`）。
+  - 專案產物統一置於 `.antigravity/guardrail/`（個人政策位於 `~/.gemini/guardrail/orchestration-policy.md`），
+    並以 `SessionStart` `conversationId != rootConversationId` 分流注入主代理／子代理協定。
+  - `integrated-harness` 同步納入 `shared/skills/` 五個工作流技能。
+  - 新增 `scripts/sync-antigravity-hook-copies`、`scripts/antigravity-mode-lib.sh`、`scripts/select-antigravity-mode`、
+    `scripts/verify-antigravity-mode` 與完整測試套件（`antigravity_shared_sync_test.sh`、`antigravity_plugins_test.sh`、
+    `antigravity_guardrail_test.sh`、`antigravity_mode_switch_test.sh`），並將 Antigravity 納入四平台 PII parity 測試。
+  - 記錄 macOS `agy 1.5.29` Phase 0 實機 Spike 決策（`.docs/vault/decisions/2026-12-12-antigravity-cli-support.md`）；
+    Windows（`cmd /c`）啟動器尚未實機驗證，hook timeout 仍屬宿主級 fail-open。
+
+### Changed
+
+- 抽取跨平台規則引擎核心至 `shared/core/`（`pii_patterns.py`、`secret_rules.py`、
+  `dangerous_command_rules.py`、`readonly_bash_rules.py`），統一 Claude、Codex、Copilot 與
+  Antigravity 四個平台的個資偵測／遮罩、硬編碼憑證偵測、危險指令規則，以及跨 Claude／
+  Codex／Antigravity `harness`／`integrated-harness` 的引號感知唯讀終端檢索與純唯讀管線判定
+  （放行引號內正則 `rg`/`grep`、`nl`、`sed -n '<range>p'`、唯讀 `find`、`git ls-files`/`ls-tree`/
+  `grep`/`describe` 與經檢驗之純唯讀 `|` 管線，解除 `codex:security`／`claude:security`
+  掃描誤攔，同時嚴格維持寫入／執行旗標與 `tee`/`xargs`/重導向/`$(...)` 攔截）：
+  - 新增 `scripts/sync-core-rules` 並納入 `scripts/sync-all` 首位，自動將 `shared/core/`
+    同步至 `shared/{claude,codex,copilot,antigravity}/` 及全部發佈 plugin／copy-in 副本。
+  - 更新 `scripts/build-codex-runtime-archives.py` 納入 `secret_rules.py`、
+    `dangerous_command_rules.py` 與 `readonly_bash_rules.py` 並重建 Codex runtime archives
+    與 manifest。
+  - Claude `integrated-harness` 預設政策範本的 `## 計畫前可載入技能 Allowlist` 另增列
+    `claude:security` 與 `codex:security`（與既有 `claude-security:claude-security` 並列）。
+  - Claude plugin 因攜帶統一核心模組與轉接層重構，遞增 PATCH 版號：`sensitive-data-guard`
+    （`0.2.2` → `0.2.3`）、`harness`（`0.7.5` → `0.7.6`，含 copy-in）與 `integrated-harness`
+    （`0.9.6` → `0.9.7`，含 copy-in）。
+  - 新增 `tests/core_rules_sync_test.sh` 並擴展 `tests/pii_cross_platform_parity_test.sh` 共同守護
+    `shared/core/` 與四平台規則一致。
+
 ## [0.17.0] - 2026-12-12
 
 ### Changed

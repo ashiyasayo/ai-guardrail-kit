@@ -76,8 +76,9 @@ copilot/plugins/sensitive-data-guard/
 │   ├── launch.sh                      # POSIX/macOS/Linux 啟動器（未驗證）
 │   ├── sensitive_data_guard.py        # PreToolUse 進入點（憑證 → 個資）
 │   ├── block_pii_prompt.py            # UserPromptSubmit 進入點（個資）
-│   ├── block_secrets.py               # 憑證偵測規則
-│   ├── pii_patterns.py                # 個資偵測規則（由 shared/copilot/ 同步）
+│   ├── block_secrets.py               # 憑證偵測轉接層（匯入 secret_rules）
+│   ├── secret_rules.py                # 憑證偵測核心（由 shared/core/ → shared/copilot/ 同步）
+│   ├── pii_patterns.py                # 個資偵測核心（由 shared/core/ → shared/copilot/ 同步）
 │   └── hook_protocol.py               # VS Code 線路邊界（由 shared/copilot/ 同步）
 └── tests/
     └── smoke_test.sh                  # hook 行為驗證（24 情境 / 26 項斷言）
@@ -122,7 +123,7 @@ copilot/plugins/sensitive-data-guard/
 
 先關閉 VS Code，從目標專案 `.github/hooks/` 只刪除本模式複製的
 `sensitive-data-guard.json`、`launch.ps1`、`launch.sh`、`sensitive_data_guard.py`、
-`block_pii_prompt.py`、`block_secrets.py`、`pii_patterns.py` 與 `hook_protocol.py`。
+`block_pii_prompt.py`、`block_secrets.py`、`secret_rules.py`、`pii_patterns.py` 與 `hook_protocol.py`。
 不要直接刪除整個 `.github/hooks/`，因為它可能也含專案自己的 hook 或另一套整合。
 
 只有在 `.github/hooks` 已沒有其他自訂 hook 時，才可選擇從 VS Code 設定移除

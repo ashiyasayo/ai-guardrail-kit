@@ -96,7 +96,7 @@
 才是真正邊界。
 
 政策檔的 `## 計畫前可載入技能 Allowlist` 讓人類指定可在拆解前載入的其他技能（範本預設
-列入 `claude-security:claude-security`）。名稱須與 `Skill` 呼叫完全一致，任一項格式不合格
+列入 `claude-security:claude-security`、`claude:security` 與 `codex:security`）。名稱須與 `Skill` 呼叫完全一致，任一項格式不合格
 時整份清單失效；區段不存在時視為空清單。列入只解除「載入技能」，技能內的 Bash、寫入、
 代理派工與工作流程仍受計畫、核准與 strict allowlist 管制，因此 strict 模式下要完整執行
 這類技能，仍需另行撰寫計畫並取得核准。
