@@ -577,6 +577,128 @@ with tempfile.TemporaryDirectory() as td:
     )
     assert_denied(git("git add pkg/.claude/skills/demo/SKILL.md"), ".claude 管理檔")
 
+# 「允許修改範圍」段落遇到任何 Markdown 標題（含 ### 子標題）即結束：
+# 子標題之前的路徑仍有效，之後的路徑不計入範圍（只會更嚴格，不會整份失效）。
+with tempfile.TemporaryDirectory() as td:
+    project = Path(td) / "project"
+    (project / ".claude/plan").mkdir(parents=True)
+    home = Path(td) / "home"
+    home.mkdir()
+    gates = (integrated_legacy / "plan_gate.py", integrated_packaged / "plan_gate.py")
+    template = (root / "integrated-harness/.claude/orchestration-policy.md").read_text(encoding="utf-8")
+    (project / ".claude/orchestration-policy.md").write_text(
+        template.replace("- Approval Mode: strict", "- Approval Mode: standard", 1), encoding="utf-8"
+    )
+    plan = project / ".claude/plan/decomposition.md"
+
+    def write_check(path):
+        return assert_pair(
+            *gates, event(project, tool_input={"file_path": path, "content": "x"}), project, home=home
+        )
+
+    for subheading in ("### 修訂（CI 回饋後補充）", "#### 備註", "# 附錄"):
+        plan.write_text(
+            "## 已知資訊\n## 缺少的資訊\n【假設】none\n"
+            "## 允許修改範圍\n- `src/`\n\n"
+            f"{subheading}\n說明文字不是清單項目\n- `docs/`\n\n"
+            "## 執行計畫\n- 不是範圍\n",
+            encoding="utf-8",
+        )
+        assert_allowed(write_check("src/app.py"))
+        assert_denied(write_check("docs/readme.md"), "目標不在計畫允許修改範圍")
+
+    # 子標題之前沒有任何路徑：仍視為範圍為空
+    plan.write_text(
+        "## 已知資訊\n## 缺少的資訊\n【假設】none\n"
+        "## 允許修改範圍\n### 修訂\n- `src/`\n",
+        encoding="utf-8",
+    )
+    assert_denied(write_check("src/app.py"), "允許修改範圍至少需要一個路徑")
+
+# 政策檔「計畫前可用唯讀 MCP 工具 Allowlist」：人類逐項列入的 MCP 工具可在拆解前呼叫。
+# 只接受完整 mcp__<server>__<tool> 名稱、精確比對；任一項格式不合格時整份清單失效。
+with tempfile.TemporaryDirectory() as td:
+    project = Path(td) / "project"
+    (project / ".claude/plan").mkdir(parents=True)
+    home = Path(td) / "home"
+    home.mkdir()
+    gates = (integrated_legacy / "plan_gate.py", integrated_packaged / "plan_gate.py")
+    mcp_header = "## 計畫前可用唯讀 MCP 工具 Allowlist\n"
+    for template_path in (
+        root / "integrated-harness/.claude/orchestration-policy.md",
+        root / "claude/plugins/integrated-harness/orchestration-policy.md",
+    ):
+        content = template_path.read_text(encoding="utf-8")
+        assert mcp_header in content, template_path
+        # 範本不預先放行任何第三方 MCP 工具
+        start = content.index(mcp_header) + len(mcp_header)
+        end = content.find("\n## ", start)
+        section = content[start:] if end < 0 else content[start:end]
+        assert "- `mcp__" not in section, template_path
+    template = (root / "integrated-harness/.claude/orchestration-policy.md").read_text(encoding="utf-8")
+    policy = project / ".claude/orchestration-policy.md"
+    listed = "mcp__codebase-memory-mcp__search_graph"
+
+    def mcp_check(tool, tool_input=None):
+        return assert_pair(
+            *gates, event(project, tool=tool, tool_input=tool_input or {"query": "x"}), project, home=home
+        )
+
+    # 範本預設（空清單）：MCP 工具仍須通過計畫
+    policy.write_text(template, encoding="utf-8")
+    assert_denied(mcp_check(listed), "找不到拆解文件")
+
+    policy.write_text(
+        template.replace(
+            mcp_header,
+            mcp_header + f"- `{listed}`\n- `mcp__plugin_demo_server__get_item`\n",
+            1,
+        ),
+        encoding="utf-8",
+    )
+    assert_allowed(mcp_check(listed))
+    assert_allowed(mcp_check("mcp__plugin_demo_server__get_item"))
+    for tool in (
+        "mcp__codebase-memory-mcp__index_repository",
+        "mcp__codebase-memory-mcp__search_graph_extra",
+        "mcp__other__search_graph",
+        "search_graph",
+    ):
+        assert_denied(mcp_check(tool), "找不到拆解文件")
+    # 清單只比對工具名稱，不能藉此放行寫入工具或 Bash
+    assert_denied(
+        mcp_check("Write", {"file_path": "src/app.py", "content": "x"}), "找不到拆解文件"
+    )
+    assert_denied(mcp_check("Bash", {"command": listed}), "strict 模式禁止一般 Bash")
+
+    # 區段不存在：視為空清單
+    start = template.index(mcp_header)
+    end = template.find("\n## ", start + len(mcp_header))
+    stripped = template[:start] + (template[end + 1:] if end >= 0 else "")
+    policy.write_text(stripped, encoding="utf-8")
+    assert_denied(mcp_check(listed), "找不到拆解文件")
+
+    # 任一項格式不合格：整份清單失效，原本合法的項目也不放行
+    for bad in (
+        "- `mcp__codebase-memory-mcp__*`\n",
+        "- `Write`\n",
+        "- `Bash`\n",
+        "- `mcp__a b__c`\n",
+        "- `mcp__only`\n",
+        "- `mcp__x__y;rm`\n",
+        "- plain-text\n",
+    ):
+        policy.write_text(
+            template.replace(mcp_header, mcp_header + f"- `{listed}`\n" + bad, 1), encoding="utf-8"
+        )
+        assert_denied(mcp_check(listed), "找不到拆解文件")
+
+    # 計畫前技能清單與 MCP 清單互不影響：技能名稱列在 MCP 區段不會放行 Skill
+    policy.write_text(
+        template.replace(mcp_header, mcp_header + f"- `{listed}`\n", 1), encoding="utf-8"
+    )
+    assert_denied(mcp_check("Skill", {"skill": listed}), "找不到拆解文件")
+
 for mode in ("harness", "integrated-harness"):
     for name in ("block_dangerous_commands.py", "block_secrets.py"):
         legacy = (root / mode / ".claude/hooks" / name).read_text()

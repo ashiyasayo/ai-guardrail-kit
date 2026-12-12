@@ -139,6 +139,17 @@ hook 上一層目錄的內附範本：plugin 版即 plugin 內附範本，copy-i
 因此兩份 `plan_gate.py` 共用同一段程式碼。內附範本也列入政策檔保護集合，避免模型在
 缺檔時改寫範本來放寬模式。
 
+「計畫前可用唯讀 MCP 工具 Allowlist」沿用同一設計：MCP 工具名稱由第三方伺服器自訂，
+唯讀與否只能由人類判斷，因此不在 `PRE_PLAN_SAFE_TOOLS` 寫死任何伺服器名稱，也不接受
+萬用字元（`get_*` 前綴不保證唯讀）。格式限制為完整 `mcp__<server>__<tool>`，使內建工具
+（`Write`、`Bash`）無法藉此清單放行。此清單只存在於 Claude：Codex 的 PreToolUse 只派送
+Bash／apply_patch；Antigravity 以 `PRE_PLAN_SAFE_TOOLS` 精確列出隨附的唯讀工具；Copilot
+沒有 integrated-harness。
+
+`## 允許修改範圍` 解析以任何 Markdown 標題作為段落結束（`MARKDOWN_HEADING_PATTERN`），
+而非只認 `## `：範圍是放行清單，遇到子標題提前結束只會讓範圍更小，不會因格式而整份
+失效或意外擴大。Claude 兩份與 Antigravity 的 `parse_scopes()` 採相同規則。
+
 `subagent-driven-development` 只有在三個以上外部依賴、核心金流、權限架構或相當風險
 的資料庫遷移／跨模組重構符合隔離委派閘門時，才會自動
 銜接 `requesting-code-review`。Spec Compliance 與 Code Quality 由兩個 fresh-context

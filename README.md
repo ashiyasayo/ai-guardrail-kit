@@ -589,6 +589,10 @@ Codex 唯一全域安裝的 loader skill 會引導建立 `.codex/guardrail/plan/
 （預設 `strict`，不寫入專案），仍無法讀取時一律回落 `strict`。政策檔的
 `## 計畫前可載入技能 Allowlist` 可讓人類指定的技能在拆解前載入（範本預設列入
 `claude-security:claude-security`、`claude:security`、`codex:security`），但不構成授權，技能內的操作仍受閘門管制。
+`## 計畫前可用唯讀 MCP 工具 Allowlist` 可讓人類逐項指定的唯讀 MCP 工具（完整
+`mcp__<server>__<tool>` 名稱，例如 `mcp__codebase-memory-mcp__search_graph`）在拆解前呼叫，
+範本預設為空、不支援萬用字元，同樣不構成授權。
+`允許修改範圍` 段落遇到任何 Markdown 標題（含 `### ` 子標題）即結束，子標題之後的項目不計入範圍。
 `允許修改範圍` 的反引號路徑後可加同行說明，例如
 ``- `src/app.py` — 主程式``。
 

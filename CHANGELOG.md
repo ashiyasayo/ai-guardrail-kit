@@ -8,6 +8,24 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Claude `integrated-harness`（plugin `0.10.0` 與 copy-in）政策檔新增
+  `## 計畫前可用唯讀 MCP 工具 Allowlist`：人類逐項列出的 MCP 工具
+  （完整 `mcp__<server>__<tool>` 名稱、精確比對、不支援萬用字元）可在拆解文件建立前
+  呼叫，解決 SessionStart 建議使用 codebase-memory 等唯讀查詢、計畫閘門卻一律攔截的矛盾。
+  範本預設為空；任一項格式不合格（萬用字元、內建工具名稱如 `Write`／`Bash`）時整份
+  清單失效（fail closed）。列入只解除計畫前呼叫，不構成授權。
+
+### Fixed
+
+- 修復 Claude `integrated-harness`（plugin 與 copy-in）與 Antigravity
+  `integrated-harness`（`0.1.1`）的 `plan_gate.py`：`## 允許修改範圍` 段落內出現
+  `### ` 子標題時，子標題被當成不合格清單項目，使整份範圍失效，所有受閘門管制的工具都
+  收到「允許修改範圍必須使用 Markdown 清單」這個難以理解的拒絕訊息。現在段落遇到任何
+  Markdown 標題即結束：子標題之前的路徑照常有效，之後的路徑不計入範圍。Codex 的
+  `scope_section()` 本來就略過非清單行，不受影響。
+
 ## [0.18.1] - 2026-12-12
 
 ### Fixed

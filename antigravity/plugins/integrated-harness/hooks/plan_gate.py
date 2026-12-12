@@ -39,6 +39,9 @@ PROTECTED_DIR_SEGMENT_PATTERN = re.compile(
 )
 REQUIRED_MARKERS = ("## 已知資訊", "## 缺少的資訊", "【假設】")
 SCOPE_HEADER = "## 允許修改範圍"
+# 允許修改範圍段落遇到任何 Markdown 標題即結束；只認 `## ` 時，`### ` 子標題會被當成
+# 不合格清單項目而讓整份範圍失效。提前結束只會讓範圍更小（fail closed）。
+MARKDOWN_HEADING_PATTERN = re.compile(r"^#{1,6}(?:[ \t]|$)")
 
 PRE_PLAN_SAFE_TOOLS = {
     "read_file",
@@ -230,7 +233,7 @@ def parse_scopes(content: str, root: str) -> tuple[list[tuple[str, bool]], str]:
     scopes: list[tuple[str, bool]] = []
     root_real = os.path.realpath(root)
     for line in lines[start:]:
-        if line.startswith("## "):
+        if MARKDOWN_HEADING_PATTERN.match(line):
             break
         stripped = line.strip()
         if not stripped:
