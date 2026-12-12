@@ -62,6 +62,14 @@ PATTERNS = (
     ),
 )
 
+# 結構化分析把這兩條規則限定在特定指令名稱（DB 用戶端／檔案檢視指令）上，
+# 換成未列入白名單的指令即可繞過；在 tokenize 成功時仍對原始字串套用這兩條
+# regex 作保底，涵蓋範圍與指令名稱無關。其餘規則（如強制推送主幹）已有精確的
+# 結構化判斷，若在此處也套用原始字串比對，會對未命中結構化規則的合法指令
+# （例如 `git push --force origin main:refs/heads/main2`）造成誤判，
+# 因此不納入此保底清單。
+BINARY_AGNOSTIC_PATTERNS = (PATTERNS[1], PATTERNS[10])
+
 
 def tokenized_commands(command: str) -> Optional[Tuple[List[List[str]], List[str]]]:
     try:
@@ -470,4 +478,10 @@ def command_is_dangerous(command: str, *, block_find_write: bool = False) -> Opt
         name = dangerous_tokens(segment, block_find_write=block_find_write)
         if name:
             return name
-    return dangerous_pipeline(segments, operators)
+    pipeline_danger = dangerous_pipeline(segments, operators)
+    if pipeline_danger:
+        return pipeline_danger
+    for name, pattern in BINARY_AGNOSTIC_PATTERNS:
+        if pattern.search(command):
+            return name
+    return None
