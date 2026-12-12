@@ -361,6 +361,24 @@ Claude `integrated-harness` 的其他技能（例如 `claude-security:claude-sec
 管制。專案與個人層級都沒有政策檔時，plugin 版唯讀改用內附範本（預設 `strict`），不寫入
 專案。
 
+MCP 工具（例如 codebase-memory 的 `search_graph`）預設同樣要先完成拆解才能呼叫；人類可在
+政策檔 `## 計畫前可用唯讀 MCP 工具 Allowlist` 逐項列出完整工具名稱，讓它們在拆解前呼叫：
+
+```markdown
+## 計畫前可用唯讀 MCP 工具 Allowlist
+
+- `mcp__codebase-memory-mcp__search_graph`
+- `mcp__codebase-memory-mcp__trace_path`
+- `mcp__codebase-memory-mcp__get_code_snippet`
+```
+
+只接受 `mcp__<server>__<tool>` 完整名稱、精確比對，不支援萬用字元；列入內建工具
+（`Write`、`Bash` 等）或任一項格式不合格時整份清單失效。工具名稱由伺服器自訂，
+`get_`／`search_` 前綴不保證唯讀，只列入確認不會寫入、刪除或對外傳送的工具。範本預設為空。
+
+`## 允許修改範圍` 段落遇到任何 Markdown 標題（含 `### ` 子標題）即結束；子標題之後的
+清單項目不計入範圍。需要補充範圍時，直接在同一段落追加清單項目。
+
 新功能、bug 修復或可由自動化測試觀察的行為變更，會在撰寫產品程式碼前路由至
 `$test-driven-development`：先寫失敗測試並確認 RED，再最小實作；純設定、文件或產生的
 程式碼不路由。

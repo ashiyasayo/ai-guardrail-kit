@@ -24,7 +24,14 @@ APPROVAL_MODE_PATTERN = re.compile(
 )
 STRICT_BASH_ALLOWLIST_HEADER = "## Strict Bash 測試與建置 Allowlist"
 PRE_PLAN_SKILL_ALLOWLIST_HEADER = "## 計畫前可載入技能 Allowlist"
+PRE_PLAN_MCP_ALLOWLIST_HEADER = "## 計畫前可用唯讀 MCP 工具 Allowlist"
 SKILL_NAME_PATTERN = re.compile(r"[A-Za-z0-9_.:-]+")
+# MCP 工具名稱由伺服器自訂，`get_`／`search_` 前綴不保證唯讀，因此只接受人類逐項列出的
+# 完整名稱（mcp__<server>__<tool>），不支援萬用字元。
+MCP_TOOL_NAME_PATTERN = re.compile(r"mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_-]+")
+# 允許修改範圍段落遇到任何 Markdown 標題即結束；只認 `## ` 時，`### ` 子標題會被當成
+# 不合格清單項目而讓整份範圍失效。提前結束只會讓範圍更小（fail closed）。
+MARKDOWN_HEADING_PATTERN = re.compile(r"^#{1,6}(?:[ \t]|$)")
 POLICY_LIST_ITEM_PATTERN = re.compile(r"^[ \t]*-[ \t]+`([^`]+)`[ \t]*$")
 ENV_ASSIGNMENT_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 # 只攔截完整路徑段 `.claude`：後接英數、底線或連字號視為不同名稱而放行（例如
@@ -258,7 +265,7 @@ def parse_scopes(content: str, root: str) -> tuple[list[tuple[str, bool]], str]:
     scopes: list[tuple[str, bool]] = []
     root_real = os.path.realpath(root)
     for line in lines[start:]:
-        if line.startswith("## "):
+        if MARKDOWN_HEADING_PATTERN.match(line):
             break
         stripped = line.strip()
         if not stripped:
@@ -410,6 +417,43 @@ def is_policy_allowed_skill(tool_input: object, root: str) -> bool:
     return isinstance(name, str) and name in parse_pre_plan_skill_allowlist(root)
 
 
+def parse_pre_plan_mcp_allowlist(root: str) -> set[str]:
+    """讀取人類在政策檔列出的計畫前可用唯讀 MCP 工具；任何異常一律回傳空集合（fail closed）。
+
+    區段不存在視為空清單；任一項不是完整 mcp__<server>__<tool> 名稱時整份清單失效，
+    避免萬用字元、內建工具名稱（如 Write、Bash）或部分解析造成意料外的放行。
+    """
+    try:
+        with open(resolve_policy_path(root), encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    except (OSError, UnicodeDecodeError):
+        return set()
+    try:
+        start = lines.index(PRE_PLAN_MCP_ALLOWLIST_HEADER) + 1
+    except ValueError:
+        return set()
+    tools: set[str] = set()
+    for line in lines[start:]:
+        if line.startswith("## "):
+            break
+        if not line.strip():
+            continue
+        match = POLICY_LIST_ITEM_PATTERN.fullmatch(line)
+        if not match or not MCP_TOOL_NAME_PATTERN.fullmatch(match.group(1)):
+            return set()
+        tools.add(match.group(1))
+    return tools
+
+
+def is_policy_allowed_mcp_tool(tool: object, root: str) -> bool:
+    """判斷工具是否為政策檔列出的唯讀 MCP 工具；只比對工具名稱本身。"""
+    return (
+        isinstance(tool, str)
+        and tool.startswith("mcp__")
+        and tool in parse_pre_plan_mcp_allowlist(root)
+    )
+
+
 def check(data: dict) -> Optional[str]:
     """回傳攔截原因；None 表示放行。供 guard.py 匯入，不做任何 I/O。"""
     tool = data.get("tool_name", "")
@@ -463,6 +507,9 @@ def check(data: dict) -> Optional[str]:
         if target == plan:
             return None
     elif tool in PRE_PLAN_SAFE_TOOLS:
+        return None
+    elif is_policy_allowed_mcp_tool(tool, root):
+        # 列入只解除計畫前呼叫這一步；秘密與個資 hooks 仍各自獨立執行
         return None
     elif tool == "Skill" and (
         is_bundled_skill(tool_input) or is_policy_allowed_skill(tool_input, root)

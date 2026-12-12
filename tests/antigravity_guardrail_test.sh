@@ -272,6 +272,16 @@ personal_policy.write_text("- Approval Mode: standard\n", encoding="utf-8")
 assert run_hook("integrated-harness", "PreToolUse", "guard.py", pre_tool(ih_proj, "write_file", {"Path": "src/a.py", "Content": "x"}), env_home)["decision"] == "allow"
 assert run_hook("integrated-harness", "PreToolUse", "guard.py", pre_tool(ih_proj, "write_file", {"Path": "src/other.py", "Content": "x"}), env_home)["decision"] == "deny"
 
+# 允許修改範圍遇到 ### 子標題即結束：之前的路徑有效，之後的路徑不計入（不整份失效）
+ih_plan.write_text(
+    "## 已知資訊\n- ok\n## 缺少的資訊\n- none\n- 【假設】ok\n## 允許修改範圍\n- `src/a.py` — main\n\n"
+    "### 修訂（CI 回饋後補充）\n說明文字\n- `src/other.py`\n\n## 執行計畫\n- x\n",
+    encoding="utf-8",
+)
+assert run_hook("integrated-harness", "PreToolUse", "guard.py", pre_tool(ih_proj, "write_file", {"Path": "src/a.py", "Content": "x"}), env_home)["decision"] == "allow"
+subheading_deny = run_hook("integrated-harness", "PreToolUse", "guard.py", pre_tool(ih_proj, "write_file", {"Path": "src/other.py", "Content": "x"}), env_home)
+assert subheading_deny["decision"] == "deny" and "允許修改範圍" in subheading_deny["reason"], subheading_deny
+
 # 專案政策優先於個人政策，且無效模式值 fail-closed 為 strict
 proj_policy = ih_proj / ".antigravity" / "guardrail" / "orchestration-policy.md"
 proj_policy.write_text("- Approval Mode: bogus\n", encoding="utf-8")

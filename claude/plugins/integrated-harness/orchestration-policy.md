@@ -45,6 +45,13 @@ command substitution 或環境變數指派前綴。入口內部仍受 permission
 任一項格式不合格時整份清單失效。列入只解除「載入技能」這一步，不構成授權：技能內的
 Bash、寫入、代理派工與工作流程仍各自受計畫、核准與上方 allowlist 管制。
 
+「計畫前可用唯讀 MCP 工具 Allowlist」列出可在拆解文件建立前呼叫的 MCP 工具，預設為空。
+只接受完整工具名稱 `mcp__<server>__<tool>`（精確比對，不支援萬用字元；內建工具如
+`Write`、`Bash` 不得列入），任一項格式不合格時整份清單失效。MCP 工具名稱由伺服器自訂，
+`get_`／`search_` 等前綴不保證唯讀：只列入確認不會寫入、刪除或對外傳送的工具，例如
+`mcp__codebase-memory-mcp__search_graph`；不要列入 `index_repository`、`delete_project`、
+`manage_adr` 這類會改變狀態的工具。列入只解除「計畫前呼叫」這一步，不構成授權。
+
 ## Strict Bash 測試與建置 Allowlist
 
 - `bash tests/`
@@ -58,6 +65,8 @@ Bash、寫入、代理派工與工作流程仍各自受計畫、核准與上方 
 - `claude-security:claude-security`
 - `claude:security`
 - `codex:security`
+
+## 計畫前可用唯讀 MCP 工具 Allowlist
 
 ## 單位與技術堆疊
 

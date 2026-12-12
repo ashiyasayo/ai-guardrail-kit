@@ -1,6 +1,6 @@
 {
   "name": "integrated-harness",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "整合式護欄：精簡治理政策、計畫拆解與修改範圍、核准模式（strict/standard/light）、危險命令與憑證防護、送模前與寫入端個資防線，以及五個工作流技能。政策檔位於 .antigravity/guardrail/orchestration-policy.md（或 ~/.gemini/guardrail/orchestration-policy.md），strict 核准由人類執行 hooks/approve_plan.py 綁定 SHA-256（60 分鐘有效）。需 Python 3.9+ 與 git；與其他三種模式互斥。",
   "author": {
     "name": "ai-guardrail-kit"
