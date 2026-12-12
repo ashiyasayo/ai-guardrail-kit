@@ -52,8 +52,9 @@ not enforce it. Decomposition-gate has no human approval step.
 When an integrated-harness or harness hook says that human approval is required,
 show one complete, copy-ready confirmation command on one line. Fill in the
 actual Python executable, manager absolute path, project absolute path, exact
-command, patch file, or event file, and `--confirm` with the hook's current
-operation digest. Never show a preview-plus-confirm pair, only the SHA-256, a
+command, patch file, or event file. The approval command computes and checks
+the operation digest automatically; optionally include `--confirm` with the
+hook's digest to verify the exact expected operation. Never show only the SHA-256, a
 relative path, a placeholder, or only say that approval is needed. The receipt
 authorizes one matching operation, not the plan in general. Only the human may
 run the command in their own terminal; the AI must not run it or request write

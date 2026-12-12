@@ -8,6 +8,13 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-12
+
+### Changed
+
+- Codex harness 與 integrated-harness 的人類終端機核准改為單一命令；自動計算並
+  比對操作雜湊，保留受保護核准庫、短效一次性與操作內容綁定。
+
 ### Security
 
 - Claude 四個模式補上 `PowerShell` 工具缺口。原本只有 `Bash` 受命令檢查，PowerShell 可繞過：
@@ -805,7 +812,8 @@ VS Code Agent hooks，且 macOS／Linux 路徑尚未實機驗證。以下彙整�
   once a plan exists, normal integrated-harness scope, policy, and approval
   checks apply.
 
-[Unreleased]: https://github.com/ashiyasayo/ai-guardrail-kit/compare/v0.11.3...HEAD
+[Unreleased]: https://github.com/ashiyasayo/ai-guardrail-kit/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/ashiyasayo/ai-guardrail-kit/compare/v0.16.0...v0.17.0
 [0.11.3]: https://github.com/ashiyasayo/ai-guardrail-kit/compare/v0.11.2...v0.11.3
 [0.11.2]: https://github.com/ashiyasayo/ai-guardrail-kit/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/ashiyasayo/ai-guardrail-kit/compare/v0.11.0...v0.11.1

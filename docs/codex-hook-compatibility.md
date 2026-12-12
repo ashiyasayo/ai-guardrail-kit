@@ -49,13 +49,12 @@ PII 回寫使用官方 `updatedInput.command`，不回傳舊 patch 欄位。
 ```bash
 guardrail_bin="${CODEX_HOME:-$HOME/.codex}/guardrail/bin"
 python3 "$guardrail_bin/codex-runtime-manager.py" approve --project /path/to/project --command 'npm test'
-# 審閱完整 JSON（專案、cwd、模式、內容與雜湊）後，以 preview 顯示的值確認
-python3 "$guardrail_bin/codex-runtime-manager.py" approve --project /path/to/project --command 'npm test' --confirm <SHA256>
 ```
 
 patch 改用 `--patch-file reviewed.diff`。若 hook 的 input 含額外欄位、或 session cwd
 是子目錄，使用 `--event-file reviewed-event.json`，包含完整 `tool_name`、`tool_input`
-及 `cwd`，確保核准內容與實際事件一致。三種輸入擇一；preview 不會授權。
+及 `cwd`，確保核准內容與實際事件一致。三種輸入擇一；執行命令即表示核准，
+請先審閱操作內容。程式自動計算並比對雜湊，亦可用 `--confirm` 指定預期雜湊。
 
 憑證存放在 `$CODEX_HOME/guardrail/approvals/`，不得位於專案內，也不得把該目錄
 加入模型的 writable roots。憑證 10 分鐘內限一次匹配操作，綁定專案、cwd、模式、

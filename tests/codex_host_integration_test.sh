@@ -21,7 +21,8 @@ with tempfile.TemporaryDirectory(prefix='agk-host-') as tmp:
     env=dict({key:os.environ[key] for key in ('PATH','SystemRoot','WINDIR','TEMP','TMP','TMPDIR') if key in os.environ},HOME=str(base/'human-home'),USERPROFILE=str(base/'human-home'),PYTHONUTF8='1',CODEX_HOME=str(home),AI_GUARDRAIL_ALLOW_DEVELOPMENT_SOURCE='1',AI_GUARDRAIL_MANIFEST_PATH=str(root/'codex/runtime-manifest.json'),AI_GUARDRAIL_ARCHIVE_DIR=str(root/'codex/runtime-archives'))
     os.environ.update(env)
     store=m.RuntimeStore(home)
-    args=m.parser().parse_args(['select','harness','--scope','user','--project',str(project),'--source','local','--ref','main'])
+    runtime_ref=json.loads((root/'codex/runtime-manifest.json').read_text())['release']['ref']
+    args=m.parser().parse_args(['select','harness','--scope','user','--project',str(project),'--source','local','--ref',runtime_ref])
     prepared=m.prepare_selection(args);m.commit_selection(prepared,'user',store)
     loader=store.root/'loader';loader.mkdir(parents=True)
     for name,source in [('loader.py',root/'codex/plugins/ai-guardrail-loader/hooks/loader.py'),('manager.py',root/'scripts/codex-runtime-manager.py')]:
@@ -77,10 +78,7 @@ sys.stdout.buffer.write(r.stdout);sys.exit(r.returncode)
                 if index==4:
                     # fixture 的人類端審閱程序位於模型沙箱外；hook 本身不簽發核准。
                     cli=[sys.executable,str(root/'scripts/codex-runtime-manager.py'),'approve','--project',str(project),'--command','printf approved > approved-canary']
-                    preview=subprocess.run(cli,text=True,capture_output=True,env=env)
-                    assert preview.returncode==0,preview.stderr
-                    digest=preview.stdout.strip().split()[-1]
-                    confirm=subprocess.run(cli+['--confirm',digest],text=True,capture_output=True,env=env)
+                    confirm=subprocess.run(cli,text=True,capture_output=True,env=env)
                     assert confirm.returncode==0,confirm.stderr
                 item={'id':'fc_'+str(index),'type':'function_call','call_id':'call_'+str(index),'name':'exec_command','arguments':json.dumps({'cmd':'printf approved > approved-canary','yield_time_ms':1000})}
             else:

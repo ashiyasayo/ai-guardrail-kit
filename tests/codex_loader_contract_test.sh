@@ -42,12 +42,9 @@ with tempfile.TemporaryDirectory() as tmp:
         if mode=='harness':
             command='touch approved-canary'
             cli=[sys.executable,str(root/'scripts/codex-runtime-manager.py'),'approve','--project',str(project),'--command',command]
-            preview=subprocess.run(cli,text=True,capture_output=True)
-            assert preview.returncode==0,preview.stderr
-            digest=preview.stdout.strip().split()[-1]
             candidate=dict(event,tool_input={'command':command})
             assert invoke('pretool.plan',candidate)['hookSpecificOutput']['permissionDecision']=='deny'
-            confirmed=subprocess.run(cli+['--confirm',digest],text=True,capture_output=True)
+            confirmed=subprocess.run(cli,text=True,capture_output=True)
             assert confirmed.returncode==0,confirmed.stderr
             assert invoke('pretool.plan',candidate) is None
             assert invoke('pretool.plan',candidate)['hookSpecificOutput']['permissionDecision']=='deny'
