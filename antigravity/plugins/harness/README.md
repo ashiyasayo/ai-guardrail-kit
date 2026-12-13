@@ -1,4 +1,4 @@
-# Harness — Antigravity CLI (`agy`)
+# Harness — Antigravity CLI (`agy`)（測試版）
 
 已有自己的任務規劃流程、僅需人類終端機核准與安全防線的專案適用：
 
@@ -7,7 +7,7 @@
 3. **人類核准閘門**（`plan_gate.py`）：寫入、非唯讀終端指令與派工／執行工具須先取得有效 `.antigravity/guardrail/.plan_approved`（60 分鐘有效）。模型不得自建或延長核准旗標，亦不得修改 `.agents/hooks.json` 或 `.agents/plugins/`。
 4. **雙層個資防線**：`PreInvocation` 送模前阻擋提示詞個資＋`PreToolUse` `overwrite` 寫入個資去識別化。
 
-> **模式邊界**：不檢查拆解文件格式與修改範圍。已在 macOS `agy 1.5.29` 完成 Phase 0 實機契約驗證；Windows（`cmd /c`）未實機驗證，hook timeout 仍屬平台 fail-open。
+> **測試版與模式邊界**：不檢查拆解文件格式與修改範圍。目前為測試版，已在 macOS `agy 1.5.29` 完成 Phase 0 實機契約驗證；Windows（`cmd /c`）未實機驗證，hook timeout 仍屬平台 fail-open。
 
 ## 安裝與驗證
 

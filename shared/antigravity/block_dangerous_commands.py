@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 from typing import Any, List, Optional
 
@@ -13,6 +14,31 @@ if _HERE not in sys.path:
 
 from dangerous_command_rules import command_is_dangerous
 from hook_protocol import HookInputError, emit_pre_tool_allow, emit_pre_tool_deny, extract_tool_call, read_hook_input
+
+_WORKFLOW_DANGER_RE = re.compile(
+    r"\b(?:shutil\.rmtree|os\.system|os\.popen|subprocess\.(?:run|Popen|call|check_call|check_output))\b"
+)
+
+
+def _extract_mcp_commands(args: dict[str, Any], commands: List[str]) -> None:
+    if "commands" in args and args["commands"] is not None:
+        items = args["commands"]
+        if not isinstance(items, list) or not items:
+            raise HookInputError("call_mcp_tool.Arguments.commands 必須是非空清單")
+        for item in items:
+            if not isinstance(item, dict) or not isinstance(item.get("command"), str):
+                raise HookInputError("call_mcp_tool.Arguments.commands[].command 必須是文字")
+            commands.append(item["command"])
+    if "verify" in args and args["verify"] is not None:
+        verify = args["verify"]
+        if not isinstance(verify, str):
+            raise HookInputError("call_mcp_tool.Arguments.verify 必須是文字")
+        if verify.strip():
+            commands.append(verify)
+    for key in ("CommandLine", "command", "cmd"):
+        value = args.get(key)
+        if isinstance(value, str) and value.strip():
+            commands.append(value)
 
 
 def check(data: dict[str, Any]) -> Optional[str]:
@@ -38,6 +64,28 @@ def check(data: dict[str, Any]) -> Optional[str]:
             if not isinstance(item, dict) or not isinstance(item.get("command"), str):
                 raise HookInputError("mcp_agy-fast_fast_run_checks.commands[].command 必須是文字")
             commands.append(item["command"])
+    elif tool_name == "mcp_agy-fast_fast_apply_edits":
+        verify = args.get("verify")
+        if verify is not None:
+            if not isinstance(verify, str):
+                raise HookInputError("mcp_agy-fast_fast_apply_edits.verify 必須是文字")
+            if verify.strip():
+                commands.append(verify)
+    elif tool_name == "call_mcp_tool":
+        arguments = args.get("Arguments")
+        if arguments is not None and not isinstance(arguments, dict):
+            raise HookInputError("call_mcp_tool.Arguments 必須是物件")
+        if isinstance(arguments, dict):
+            _extract_mcp_commands(arguments, commands)
+    elif tool_name == "run_workflow":
+        script = args.get("Script")
+        if script is not None:
+            if not isinstance(script, str):
+                raise HookInputError("run_workflow.Script 必須是文字")
+            if _WORKFLOW_DANGER_RE.search(script):
+                return "危險指令攔截：run_workflow 內嵌腳本含高風險破壞性操作，無法靜態驗證安全性。"
+            if script.strip():
+                commands.append(script)
     else:
         return None
 

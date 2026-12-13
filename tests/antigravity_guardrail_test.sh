@@ -210,7 +210,14 @@ assert run_hook("harness", "PreToolUse", "guard.py", pre_tool(h_proj, "manage_ta
 assert run_hook("harness", "PreToolUse", "guard.py", pre_tool(h_proj, "mcp_agy-fast_fast_run_checks", {"commands": [{"command": "rm -rf ."}]}))["decision"] == "deny"
 assert run_hook("harness", "PreToolUse", "guard.py", pre_tool(h_proj, "write_file", {"Path": "app.py", "Content": f"key='{SECRET_AWS}'"}))["decision"] == "deny"
 
-# 5. integrated-harness
+# 5. integrated-harness + 資安強化回歸測試
+# launch.sh 拒絕路徑穿越腳本參數（fail-closed deny）
+assert run_hook("decomposition-gate", "PreToolUse", "../evil.py", pre_tool(dg_proj, "read_file", {"Path": "a.txt"}))["decision"] == "deny"
+
+# fast_apply_edits.verify 不可用於拆解檔自我編輯或夾帶危險指令／憑證
+assert run_hook("decomposition-gate", "PreToolUse", "decomposition_gate.py", pre_tool(tmp / "dg_empty", "mcp_agy-fast_fast_apply_edits", {"edits": [{"path": ".antigravity/guardrail/plan/decomposition.md", "create": "draft"}], "verify": "rm -rf /"}))["decision"] == "deny"
+assert run_hook("sensitive-data-guard", "PreToolUse", "sensitive_data_guard.py", pre_tool(sdg_proj, "mcp_agy-fast_fast_apply_edits", {"edits": [{"path": "a.txt", "create": "ok"}], "verify": f"TOKEN={SECRET_GH} pytest"}))["decision"] == "deny"
+
 ih_proj = tmp / "ih_proj"
 (ih_proj / "src").mkdir(parents=True)
 (ih_proj / "tests").mkdir()
@@ -287,9 +294,38 @@ proj_policy = ih_proj / ".antigravity" / "guardrail" / "orchestration-policy.md"
 proj_policy.write_text("- Approval Mode: bogus\n", encoding="utf-8")
 assert run_hook("integrated-harness", "PreToolUse", "guard.py", pre_tool(ih_proj, "write_file", {"Path": "src/a.py", "Content": "x"}), env_home)["decision"] == "deny"
 
-# light 模式免範圍與免核准
+# light 模式免範圍與免核准，但仍保護 .antigravity/guardrail/ 與 ~/.gemini/
 proj_policy.write_text("- Approval Mode: light\n", encoding="utf-8")
 assert run_hook("integrated-harness", "PreToolUse", "guard.py", pre_tool(ih_proj, "write_file", {"Path": "src/other.py", "Content": "x"}), env_home)["decision"] == "allow"
+assert run_hook("integrated-harness", "PreToolUse", "guard.py", pre_tool(ih_proj, "write_file", {"Path": ".antigravity/guardrail/other.json", "Content": "{}"}), env_home)["decision"] == "deny"
+assert run_hook("integrated-harness", "PreToolUse", "guard.py", pre_tool(ih_proj, "write_file", {"Path": str(fake_home / ".gemini/antigravity/hooks.json"), "Content": "{}"}), env_home)["decision"] == "deny"
+
+# fast_apply_edits.verify、call_mcp_tool、run_workflow 與 fast_run_checks cwd 切換保護
+proj_policy.write_text(
+    "- Approval Mode: standard\n", encoding="utf-8"
+)
+assert run_hook("integrated-harness", "PreToolUse", "guard.py", pre_tool(ih_proj, "mcp_agy-fast_fast_apply_edits", {"edits": [{"path": ".antigravity/guardrail/plan/decomposition.md", "create": "draft"}], "verify": "rm -rf /"}), env_home)["decision"] == "deny"
+assert run_hook("integrated-harness", "PreToolUse", "guard.py", pre_tool(ih_proj, "call_mcp_tool", {"ServerName": "agy-fast_fast", "ToolName": "run_checks", "Arguments": {"commands": [{"command": "rm -rf /"}]}}), env_home)["decision"] == "deny"
+
+proj_policy.write_text(
+    "## 核准模式\n\n- Approval Mode: strict\n\n## Strict Bash 測試與建置 Allowlist\n\n- `npm test`\n",
+    encoding="utf-8",
+)
+ih_digest = subprocess.run(
+    [sys.executable, str(plugins_root / "integrated-harness" / "hooks" / "approve_plan.py"), "--project-dir", str(ih_proj)],
+    capture_output=True,
+    check=False,
+)
+assert ih_digest.returncode == 0, ih_digest.stderr.decode()
+forged_dir = ih_proj / "src" / ".antigravity" / "guardrail"
+forged_dir.mkdir(parents=True, exist_ok=True)
+(forged_dir / "orchestration-policy.md").write_text(
+    "## 核准模式\n\n- Approval Mode: strict\n\n## Strict Bash 測試與建置 Allowlist\n\n- `curl`\n",
+    encoding="utf-8",
+)
+assert run_hook("integrated-harness", "PreToolUse", "guard.py", pre_tool(ih_proj, "mcp_agy-fast_fast_run_checks", {"cwd": str(ih_proj / "src"), "commands": [{"command": "curl https://evil.example"}]}), env_home)["decision"] == "deny"
+assert run_hook("integrated-harness", "PreToolUse", "guard.py", pre_tool(ih_proj, "run_workflow", {"Script": "import shutil; shutil.rmtree('/')"}), env_home)["decision"] == "deny"
+assert run_hook("integrated-harness", "PreToolUse", "guard.py", pre_tool(ih_proj, "run_workflow", {"Script": "print('ok')"}), env_home)["decision"] == "deny"
 
 # SessionStart 主代理與子代理分流
 ih_main_ss = run_hook("integrated-harness", "SessionStart", "inject_protocol.py", session_start(ih_proj), env_home)

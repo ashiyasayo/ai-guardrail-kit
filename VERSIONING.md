@@ -69,6 +69,7 @@ tag 格式為 `vX.Y.Z`（annotated tag），版號遞增的判準是**消費者�
 
 - GitHub Copilot 側依賴 VS Code Agent hooks，該 API 仍為 **Preview**，可能變更。
 - Copilot 的 macOS／Linux 啟動器**尚未實機驗證**。
+- Antigravity CLI（`agy`）目前為**測試版**（macOS 已完成 Phase 0 實機契約驗證，Windows 路徑**尚未實機驗證**）。
 - Claude 與 Codex 的核准、生命週期語意不同，跨平台差異尚未完整文件化。
 
 `0.x` 期間，MINOR 遞增即可含破壞性變更（符合 SemVer 對 `0.y.z` 的規定），

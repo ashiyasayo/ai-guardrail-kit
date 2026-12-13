@@ -11,6 +11,13 @@ from typing import List, Optional, Tuple
 
 SHELL_OPERATORS = {";", "&", "&&", "|", "||"}
 PROTECTED_BRANCHES = {"main", "master", "prod", "production", "trunk", "release"}
+ENV_ASSIGNMENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+CHMOD_WORLD_WRITABLE_RE = re.compile(r"^(?:0?[0-7]?777|(?:a|ugo)[+=]rwx)$")
+XARGS_VALUE_FLAGS = {
+    "-I", "-L", "-n", "-P", "-s", "-d", "-E", "-e", "-a",
+    "--max-args", "--max-lines", "--max-procs", "--max-chars",
+    "--replace", "--delimiter", "--eof", "--arg-file",
+}
 
 RAW_RM_PATTERN = re.compile(
     r"\brm\s+(?:(?:-[A-Za-z]*r[A-Za-z]*f|-[A-Za-z]*f[A-Za-z]*r)\b|"
@@ -71,9 +78,145 @@ PATTERNS = (
 BINARY_AGNOSTIC_PATTERNS = (PATTERNS[1], PATTERNS[10])
 
 
+_ANSIC_SIMPLE_ESCAPES = {
+    "\\": "\\", "'": "'", '"': '"', "a": "\a", "b": "\b",
+    "e": "\x1b", "E": "\x1b", "f": "\f", "n": "\n", "r": "\r", "t": "\t", "v": "\v",
+}
+
+
+def _decode_ansic_body(command: str, start: int) -> Optional[Tuple[str, int]]:
+    """解碼 $'...' 內部跳脫序列，回傳 (decoded_text, next_index)；未閉合回傳 None。"""
+    out: List[str] = []
+    index = start
+    length = len(command)
+    while index < length:
+        ch = command[index]
+        if ch == "'":
+            return "".join(out), index + 1
+        if ch != "\\":
+            out.append(ch)
+            index += 1
+            continue
+        index += 1
+        if index >= length:
+            return None
+        esc = command[index]
+        if esc in _ANSIC_SIMPLE_ESCAPES:
+            out.append(_ANSIC_SIMPLE_ESCAPES[esc])
+            index += 1
+        elif esc == "x":
+            hex_end = index + 1
+            while hex_end < length and hex_end < index + 3 and command[hex_end] in "0123456789abcdefABCDEF":
+                hex_end += 1
+            if hex_end == index + 1:
+                out.append("\\x")
+                index += 1
+            else:
+                out.append(chr(int(command[index + 1:hex_end], 16)))
+                index = hex_end
+        elif esc in "01234567":
+            oct_end = index
+            while oct_end < length and oct_end < index + 3 and command[oct_end] in "01234567":
+                oct_end += 1
+            out.append(chr(int(command[index:oct_end], 8) & 0xFF))
+            index = oct_end
+        elif esc in ("u", "U"):
+            max_digits = 4 if esc == "u" else 8
+            hex_end = index + 1
+            while hex_end < length and hex_end < index + 1 + max_digits and command[hex_end] in "0123456789abcdefABCDEF":
+                hex_end += 1
+            if hex_end == index + 1:
+                out.append("\\" + esc)
+                index += 1
+            else:
+                code = int(command[index + 1:hex_end], 16)
+                if code <= 0x10FFFF:
+                    out.append(chr(code))
+                index = hex_end
+        elif esc == "c" and index + 1 < length:
+            ctrl = command[index + 1]
+            out.append(chr(ord(ctrl.upper()) ^ 0x40))
+            index += 2
+        else:
+            out.append("\\" + esc)
+            index += 1
+    return None
+
+
+def _preprocess_shell_command(command: str) -> Optional[str]:
+    """正規化 $'...'、未加引號 # 註解與換行命令分隔符，避免與 shlex 產生解析落差。"""
+    out: List[str] = []
+    quote = ""
+    escaped = False
+    at_word_start = True
+    index = 0
+    length = len(command)
+    while index < length:
+        ch = command[index]
+        if escaped:
+            out.append(ch)
+            escaped = False
+            at_word_start = False
+            index += 1
+            continue
+        if quote == "'":
+            out.append(ch)
+            if ch == "'":
+                quote = ""
+                at_word_start = False
+            index += 1
+            continue
+        if quote == '"':
+            if ch == "\\":
+                escaped = True
+            elif ch == '"':
+                quote = ""
+                at_word_start = False
+            out.append(ch)
+            index += 1
+            continue
+        if ch == "\\":
+            out.append(ch)
+            escaped = True
+            at_word_start = False
+            index += 1
+            continue
+        if ch == "$" and index + 1 < length and command[index + 1] == "'":
+            decoded = _decode_ansic_body(command, index + 2)
+            if decoded is None:
+                return None
+            text, next_index = decoded
+            out.append(shlex.quote(text))
+            at_word_start = False
+            index = next_index
+            continue
+        if ch == "#" and at_word_start:
+            while index < length and command[index] not in ("\n", "\r"):
+                index += 1
+            continue
+        if ch in ("\n", "\r"):
+            out.append(" ; ")
+            at_word_start = True
+            index += 1
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            out.append(ch)
+            at_word_start = False
+            index += 1
+            continue
+        out.append(ch)
+        at_word_start = ch in (" ", "\t", ";", "&", "|", "(", ")")
+        index += 1
+    return "".join(out)
+
+
 def tokenized_commands(command: str) -> Optional[Tuple[List[List[str]], List[str]]]:
+    normalized = _preprocess_shell_command(command)
+    if normalized is None:
+        return None
     try:
-        lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|")
+        lexer = shlex.shlex(normalized, posix=True, punctuation_chars=";&|")
         lexer.whitespace_split = True
         lexer.commenters = ""
         tokens = list(lexer)
@@ -136,48 +279,91 @@ def raw_rm_is_recursive_force(command: str) -> bool:
 
 
 def _extract_command_substitution_end(command: str, start: int) -> int:
-    """回傳從 '$(' 之後起算對應的 ')' 索引；未閉合則回傳 -1。"""
+    """回傳從 '$('/'<('/'>(' 之後起算對應的 ')' 索引；未閉合則回傳 -1。"""
     depth = 1
     quote = ""
     escaped = False
+    at_word_start = True
     index = start
     while index < len(command):
         ch = command[index]
         if escaped:
             escaped = False
+            at_word_start = False
         elif ch == "\\" and quote != "'":
             escaped = True
+            at_word_start = False
+        elif not quote and ch == "$" and index + 1 < len(command) and command[index + 1] == "'":
+            decoded = _decode_ansic_body(command, index + 2)
+            if decoded is None:
+                return -1
+            index = decoded[1]
+            at_word_start = False
+            continue
+        elif not quote and ch == "#" and at_word_start:
+            while index < len(command) and command[index] not in ("\n", "\r"):
+                index += 1
+            at_word_start = True
+            continue
         elif ch == "'" and quote != '"':
             quote = "" if quote == "'" else "'"
+            at_word_start = False
         elif ch == '"' and quote != "'":
             quote = "" if quote == '"' else '"'
+            at_word_start = False
         elif not quote:
             if ch == "(":
                 depth += 1
+                at_word_start = True
             elif ch == ")":
                 depth -= 1
                 if depth == 0:
                     return index
+                at_word_start = True
+            else:
+                at_word_start = ch in (" ", "\t", "\n", "\r", ";", "&", "|")
         index += 1
     return -1
 
 
 def substitution_danger(command: str, *, block_find_write: bool = False) -> Optional[str]:
-    """檢查命令替換（尊重單引號與巢狀括號）中的巢狀命令。"""
+    """檢查命令替換與程序替換（尊重單引號、$'...' 與巢狀括號）中的巢狀命令。"""
     quote = ""
     escaped = False
+    at_word_start = True
     index = 0
     while index < len(command):
         char = command[index]
         if escaped:
             escaped = False
+            at_word_start = False
         elif char == "\\" and quote != "'":
             escaped = True
+            at_word_start = False
+        elif not quote and char == "$" and index + 1 < len(command) and command[index + 1] == "'":
+            decoded = _decode_ansic_body(command, index + 2)
+            if decoded is None:
+                return None
+            index = decoded[1]
+            at_word_start = False
+            continue
+        elif not quote and char == "#" and at_word_start:
+            while index < len(command) and command[index] not in ("\n", "\r"):
+                index += 1
+            at_word_start = True
+            continue
         elif char == "'" and quote != '"':
             quote = "" if quote == "'" else "'"
+            at_word_start = False
         elif char == '"' and quote != "'":
             quote = "" if quote == '"' else '"'
-        elif char == "$" and index + 1 < len(command) and command[index + 1] == "(" and quote != "'":
+            at_word_start = False
+        elif (
+            (char == "$" or (not quote and char in ("<", ">")))
+            and index + 1 < len(command)
+            and command[index + 1] == "("
+            and quote != "'"
+        ):
             end = _extract_command_substitution_end(command, index + 2)
             if end == -1:
                 return None
@@ -186,6 +372,7 @@ def substitution_danger(command: str, *, block_find_write: bool = False) -> Opti
             if nested:
                 return nested
             index = end
+            at_word_start = False
         elif char == "`" and quote != "'":
             end = index + 1
             bt_escaped = False
@@ -204,6 +391,9 @@ def substitution_danger(command: str, *, block_find_write: bool = False) -> Opti
             if nested:
                 return nested
             index = end
+            at_word_start = False
+        else:
+            at_word_start = (not quote) and (char in (" ", "\t", "\n", "\r", ";", "&", "|", "(", ")"))
         index += 1
     return None
 
@@ -243,7 +433,14 @@ def push_targets_protected_branch(args: List[str]) -> bool:
 
 def push_deletes_protected_branch(args: List[str]) -> bool:
     positional = [arg for arg in args if not arg.startswith("-")]
+    has_delete_flag = any(arg in {"-d", "--delete"} for arg in before_option_terminator(args))
     for arg in positional[1:]:
+        if has_delete_flag:
+            destination = arg[1:] if arg.startswith("+") else arg
+            if destination.startswith("refs/heads/"):
+                destination = destination[len("refs/heads/"):]
+            if destination in PROTECTED_BRANCHES:
+                return True
         if ":" not in arg:
             continue
         source, destination = arg.split(":", 1)
@@ -262,12 +459,16 @@ def push_omits_branch_refspec(args: List[str]) -> bool:
 
 
 def strip_command_wrappers(tokens: List[str]) -> Tuple[bool, List[str]]:
-    """循環消耗 sudo／env／command／nohup／timeout 等 wrapper 及其選項。"""
+    """循環消耗前置環境變數指派與 sudo／env／command／nohup／timeout 等 wrapper 及其選項。"""
     had_sudo = False
     tokens = list(tokens)
     changed = True
     while tokens and changed:
         changed = False
+        if ENV_ASSIGNMENT_RE.match(tokens[0]):
+            tokens = tokens[1:]
+            changed = True
+            continue
         name = command_name(tokens[0])
         if name == "sudo":
             had_sudo = True
@@ -316,8 +517,6 @@ def strip_command_wrappers(tokens: List[str]) -> Tuple[bool, List[str]]:
                     query_only = True
                     break
                 index += 1
-                if flag == "-p" and index < len(tokens):
-                    index += 1
             if query_only:
                 break
             if index < len(tokens) and tokens[index] == "--":
@@ -402,7 +601,7 @@ def dangerous_tokens(tokens: List[str], *, block_find_write: bool = False) -> Op
             return "強制推送主幹"
     if name in {"shutdown", "reboot", "poweroff"} or (name == "init" and any(arg in {"0", "6"} for arg in args)):
         return "關機或重啟"
-    if name == "chmod" and "777" in args:
+    if name == "chmod" and any(CHMOD_WORLD_WRITABLE_RE.fullmatch(arg) for arg in before_option_terminator(args)):
         return "全開權限"
     if name.startswith("mkfs.") or (name == "dd" and any(arg.startswith("of=/dev/") for arg in args)):
         return "格式化或覆寫磁碟"
@@ -424,37 +623,113 @@ def dangerous_tokens(tokens: List[str], *, block_find_write: bool = False) -> Op
         sql_pattern = PATTERNS[1][1]
         if any(sql_pattern.search(arg) for arg in args):
             return "資料庫毀滅性操作"
+    if name == "eval":
+        eval_args = args[1:] if args and args[0] == "--" else args
+        if eval_args:
+            nested = command_is_dangerous(" ".join(eval_args), block_find_write=block_find_write)
+            if nested:
+                return nested
+    if name == "xargs":
+        index = 0
+        while index < len(args) and args[index] != "--" and args[index].startswith("-"):
+            flag = args[index]
+            index += 1
+            if flag in XARGS_VALUE_FLAGS and index < len(args):
+                index += 1
+        if index < len(args) and args[index] == "--":
+            index += 1
+        if index < len(args):
+            nested = dangerous_tokens(args[index:], block_find_write=block_find_write)
+            if nested:
+                return nested
     if name in SHELL_INTERPRETERS:
         inline = shell_inline_code(args)
         if inline is not None:
             nested = command_is_dangerous(inline, block_find_write=block_find_write)
             if nested:
                 return nested
-    elif opaque_interpreter_inline_code(name, args):
+        for index, arg in enumerate(args):
+            if arg == "<<<" and index + 1 < len(args):
+                nested = command_is_dangerous(args[index + 1], block_find_write=block_find_write)
+                if nested:
+                    return nested
+            elif arg.startswith("<<<"):
+                nested = command_is_dangerous(arg[3:], block_find_write=block_find_write)
+                if nested:
+                    return nested
+            elif arg.startswith("<("):
+                joined = " ".join(args[index:])[2:]
+                depth = 1
+                end_pos = -1
+                for pos, ch in enumerate(joined):
+                    if ch == "(":
+                        depth += 1
+                    elif ch == ")":
+                        depth -= 1
+                        if depth == 0:
+                            end_pos = pos
+                            break
+                inner = joined[:end_pos] if end_pos != -1 else joined
+                inner_parsed = tokenized_commands(inner)
+                if inner_parsed is not None:
+                    for inner_seg in inner_parsed[0]:
+                        _, inner_stripped = strip_command_wrappers(inner_seg)
+                        if inner_stripped:
+                            inner_name = command_name(inner_stripped[0])
+                            if inner_name in {"curl", "wget"}:
+                                return "下載即執行"
+                            if inner_name == "base64" and any(a in {"-d", "-D", "--decode"} for a in inner_stripped[1:]):
+                                return "解碼即執行"
+                            if inner_name in {"echo", "printf"}:
+                                return "管線直譯執行"
+                nested = command_is_dangerous(inner, block_find_write=block_find_write)
+                if nested:
+                    return nested
+    elif opaque_interpreter_inline_code(name, args) or (
+        name in OPAQUE_INTERPRETERS
+        and any(arg == "<<<" or arg.startswith(("<<<", "<<", "<(")) for arg in args)
+    ):
         return "直譯器內嵌程式碼無法靜態驗證安全性"
     return None
 
 
 def dangerous_pipeline(segments: List[List[str]], operators: List[str]) -> Optional[str]:
-    interpreters = {"bash", "sh", "zsh", "ksh", "dash", "python", "python3"}
+    interpreters = {"bash", "sh", "zsh", "ksh", "dash", "python", "python3", "perl", "ruby", "node", "php"}
     shell_only = {"bash", "sh", "zsh", "ksh", "dash"}
+    if not segments:
+        return None
+    chains: List[List[List[str]]] = [[segments[0]]]
     for index, operator in enumerate(operators):
-        if operator != "|" or index + 1 >= len(segments):
+        if index + 1 >= len(segments):
+            break
+        if operator == "|":
+            chains[-1].append(segments[index + 1])
+        else:
+            chains.append([segments[index + 1]])
+    for chain in chains:
+        if len(chain) < 2:
             continue
-        _, left = strip_command_wrappers(segments[index])
-        _, right = strip_command_wrappers(segments[index + 1])
-        if not left or not right:
-            continue
-        left_name = command_name(left[0])
-        right_name = command_name(right[0])
-        if left_name in {"curl", "wget"} and right_name in interpreters:
-            return "下載即執行"
-        if left_name == "base64" and any(
-            arg in {"-d", "-D", "--decode"} for arg in left[1:]
-        ) and right_name in interpreters:
-            return "解碼即執行"
-        if left_name in {"echo", "printf"} and right_name in shell_only:
-            return "管線直譯執行"
+        saw_download = False
+        saw_b64_decode = False
+        saw_echo = False
+        for seg in chain:
+            _, stripped = strip_command_wrappers(seg)
+            if not stripped:
+                continue
+            cmd = command_name(stripped[0])
+            if cmd in interpreters:
+                if saw_download:
+                    return "下載即執行"
+                if saw_b64_decode:
+                    return "解碼即執行"
+                if saw_echo and cmd in shell_only:
+                    return "管線直譯執行"
+            if cmd in {"curl", "wget"}:
+                saw_download = True
+            elif cmd == "base64" and any(arg in {"-d", "-D", "--decode"} for arg in stripped[1:]):
+                saw_b64_decode = True
+            elif cmd in {"echo", "printf"}:
+                saw_echo = True
     return None
 
 

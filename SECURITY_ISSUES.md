@@ -208,3 +208,50 @@ selector 降級成 `decomposition-gate` 或其他較弱模式。攻擊者不能�
 
 本次未進行網路中間人、GitHub 帳號／Actions 入侵、Windows 原生 Codex、實際 Claude Code
 或 VS Code Copilot UI 的動態測試；結論以 repository 內實作、同步副本與函式層級輸出為準。
+
+---
+
+# 第二次安全稽核發現（2026-12-12）
+
+稽核與修補驗證日期：2026-12-12
+
+## 摘要
+
+本次涵蓋四平台（Claude Code、Codex、GitHub Copilot、Antigravity CLI）與 CI／Release
+workflow，共確認 8 項弱點（2 Critical、2 High、2 Medium、2 Low），均已於同日完成修補、
+四平台同步、Codex runtime archive 重建與回歸測試。
+
+| 編號 | 原嚴重度 | 狀態 | 弱點 |
+| --- | --- | --- | --- |
+| AGK-005 | Critical | 已修正 | Shell ANSI-C quoting（`$'...'`）解析落差同時繞過唯讀白名單與紅線攔截 |
+| AGK-006 | Critical | 已修正 | Antigravity 工具涵蓋缺口（`apply_edits.verify`、`call_mcp_tool`、`run_workflow`、`run_checks` `cwd` 切換） |
+| AGK-007 | High | 已修正 | `dangerous_command_rules.py` 多項等價語法繞過（換行、`VAR=1`、`command -p` 等） |
+| AGK-008 | High | 已修正 | `TAIWAN_ADDRESS_PATTERN` 指數級 ReDoS（可觸發 hook timeout fail-open） |
+| AGK-009 | Medium | 已修正 | `secret_rules.py` `${...}` 參數展開與 `(?i)YOUR_` 佔位符豁免過寬 |
+| AGK-010 | Medium | 已修正 | `light`／`harness` 模式下檔案工具可竄改護欄設定與 selector |
+| AGK-011 | Low | 已修正 | Codex `plan_gate.py` 空白 strict allowlist 項目放行任意非 UNSAFE 指令 |
+| AGK-012 | Low | 已修正 | CI／Release workflow 權限與 Action SHA 釘選、Antigravity launcher 腳本名檢查 |
+
+## 修正要點
+
+- **AGK-005**：`shared/core/readonly_bash_rules.py` 拒絕未加引號的 `$'`／`$"`／`$(`／`${`；
+  `shared/core/dangerous_command_rules.py` 新增 `_preprocess_shell_command()`，先解碼 `$'...'`
+  ANSI-C 序列、略過未加引號 `#` 註解並將未加引號換行正規化為 `;`，再交由 `shlex` 與規則引擎判定。
+- **AGK-006**：`shared/antigravity/block_dangerous_commands.py`、`block_secrets.py` 與
+  `antigravity/plugins/{decomposition-gate,harness,integrated-harness}/hooks/` 補齊
+  `mcp_agy-fast_fast_apply_edits.verify`、`call_mcp_tool` 與 `run_workflow` 檢查；`fast_run_checks`
+  一律以專案根目錄讀取政策並限制 `cwd` 不得離開專案。
+- **AGK-007**：`shared/core/dangerous_command_rules.py` 消耗前置 `KEY=VALUE`、修正 `command -p`
+  不消耗下一參數，並涵蓋 `git push -d/--delete`、`eval`、`xargs`、`<<<`、`<(...)`、多段管線及
+  `chmod 0777`／`a+rwx`。
+- **AGK-008**：`shared/core/pii_patterns.py` 修正 `TAIWAN_ADDRESS_PATTERN` 的負向先行與有限重複次數
+  `{0,3}`，將 80 字元異常輸入耗時降至 `< 1 ms`。
+- **AGK-009**：`shared/core/secret_rules.py` 將 `YOUR_` 收緊為 `(?-i:YOUR_[A-Z0-9_]+)`、`${...}` 收緊為純變數，
+  並在檔案與 shell 路徑一律檢查 POSIX 參數展開的預設值（`:-`/`-`/`:=`/`=`/`:+`/`+`）。
+- **AGK-010**：Claude `plan_gate.py` 保護專案與個人 `.claude/settings*.json` 及 `.claude/hooks/`；
+  Codex `plan_gate.py` 保護 `.codex/guardrail/` 下所有管理檔（除 `decomposition.md`）；Antigravity
+  `plan_gate.py` 保護 `.antigravity/guardrail/`（除 `decomposition.md`）與 `~/.gemini/{antigravity,guardrail}/`。
+- **AGK-011**：Codex `codex/plugins/integrated-harness/hooks/plan_gate.py` 在 `strict_command()` 拒絕空項目與環境變數前綴。
+- **AGK-012**：`.github/workflows/ci.yml` 新增 `permissions: contents: read`，`ci.yml` 與 `release.yml`
+  將 `actions/checkout` 與 `actions/setup-python` 釘選至 40 位 commit SHA；`shared/antigravity/launch.sh`
+  僅接受純 `.py` 檔名。

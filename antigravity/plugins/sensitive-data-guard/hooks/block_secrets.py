@@ -105,6 +105,12 @@ def pending_content(tool_name: str, args: dict[str, Any]) -> Tuple[str, bool]:
                     if not isinstance(hunk, dict) or not isinstance(hunk.get("replacement"), str):
                         raise HookInputError("mcp_agy-fast_fast_apply_edits.edits[].hunks[].replacement 必須是文字")
                     parts.append(hunk["replacement"])
+        verify = args.get("verify")
+        if verify is not None:
+            if not isinstance(verify, str):
+                raise HookInputError("mcp_agy-fast_fast_apply_edits.verify 必須是文字")
+            if verify.strip():
+                parts.append(verify)
         return "\n".join(parts), False
 
     if tool_name == "mcp_agy-fast_fast_run_checks":
@@ -132,7 +138,14 @@ def check(data: dict[str, Any]) -> Optional[str]:
     content, is_shell = pending_content(tool_name, args)
     if not content:
         return None
-    kind = find_secret_in_text(content, is_shell=is_shell)
+    kind = find_secret_in_text(
+        content,
+        is_shell=is_shell,
+        check_shell_assignments=(
+            tool_name == "call_mcp_tool"
+            or (tool_name == "mcp_agy-fast_fast_apply_edits" and bool(args.get("verify")))
+        ),
+    )
     return deny_reason(kind) if kind is not None else None
 
 

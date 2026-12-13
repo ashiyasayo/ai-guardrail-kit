@@ -61,6 +61,28 @@ def is_read_only_bash(command: str) -> bool:
     return _is_read_only_bash(command, allow_echo=True)
 
 
+def _is_within(target_real: str, base_real: str) -> bool:
+    try:
+        return os.path.commonpath([base_real, target_real]) == base_real
+    except ValueError:
+        return False
+
+
+def _is_protected_claude_config(target_real: str, project_root: str) -> bool:
+    home = os.environ.get("HOME") or os.path.expanduser("~")
+    protected_files = {
+        os.path.realpath(os.path.join(project_root, ".claude", "settings.json")),
+        os.path.realpath(os.path.join(project_root, ".claude", "settings.local.json")),
+        os.path.realpath(os.path.join(home, ".claude", "settings.json")),
+        os.path.realpath(os.path.join(home, ".claude", "settings.local.json")),
+    }
+    protected_dirs = (
+        os.path.realpath(os.path.join(project_root, ".claude", "hooks")),
+        os.path.realpath(os.path.join(home, ".claude", "hooks")),
+    )
+    return target_real in protected_files or any(_is_within(target_real, d) for d in protected_dirs)
+
+
 def touches_approval_flag(command: str) -> bool:
     """偵測 Bash 指令是否試圖操作核准旗標檔（防止模型自我核准或延長 TTL）。"""
     return bool(APPROVAL_FLAG_REFERENCE_PATTERN.search(command))
@@ -90,12 +112,15 @@ def check(hook_input: dict) -> Optional[str]:
         # 否則模型可藉改寫旗標更新 mtime、無限延長核准時間窗
         target = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
         if target:
-            target_real = os.path.realpath(os.path.join(get_project_dir(), target))
+            project_root = get_project_dir()
+            target_real = os.path.realpath(os.path.join(project_root, target))
             if target_real == os.path.realpath(flag_path):
                 return (
                     "計畫閘門：核准旗標檔只能由人類在自己的終端機操作，"
                     "模型不得透過檔案工具建立、改寫或延長核准。"
                 )
+            if _is_protected_claude_config(target_real, project_root):
+                return ".claude 設定檔與 hooks 只能由人類修改，模型不得透過檔案工具停用或竄改護欄。"
 
     # 寫入性操作（Write/Edit/MultiEdit/NotebookEdit 或非唯讀 Bash）：檢查核准
     if is_approval_valid(flag_path):

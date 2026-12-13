@@ -78,20 +78,10 @@ def targets_bypass_file(tool_name: str, args: dict[str, Any]) -> bool:
     if tool_name in FILE_EDIT_TOOLS:
         path = args.get("Path", "")
         return isinstance(path, str) and GATE_BYPASS_BASENAME in path.replace("\\", "/")
-    if tool_name == "mcp_agy-fast_fast_apply_edits":
-        edits = args.get("edits")
-        if isinstance(edits, list):
-            return any(
-                isinstance(e, dict)
-                and isinstance(e.get("path"), str)
-                and GATE_BYPASS_BASENAME in e["path"].replace("\\", "/")
-                for e in edits
-            )
-        return False
     if tool_name == "run_command":
         cmd = args.get("CommandLine", "")
         return isinstance(cmd, str) and GATE_BYPASS_BASENAME in cmd
-    if tool_name in {"manage_task", "run_workflow", "mcp_agy-fast_fast_run_checks", "call_mcp_tool"}:
+    if tool_name in {"mcp_agy-fast_fast_apply_edits", "manage_task", "run_workflow", "mcp_agy-fast_fast_run_checks", "call_mcp_tool"}:
         return _contains_bypass_name(args)
     return False
 
@@ -205,6 +195,9 @@ def _is_decomposition_self_edit(tool_name: str, args: dict[str, Any], project_di
         return resolve_under_project(project_dir, target) == gate_real
 
     if tool_name == "mcp_agy-fast_fast_apply_edits":
+        verify = args.get("verify")
+        if isinstance(verify, str) and verify.strip():
+            return False
         edits = args.get("edits")
         if not isinstance(edits, list) or not edits:
             return False

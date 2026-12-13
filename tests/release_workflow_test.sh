@@ -32,6 +32,17 @@ assert re.search(r'\[0-9a-f\]\{40\}', workflow)
 versioning = (root / 'VERSIONING.md').read_text(encoding='utf-8')
 assert 'release-commit-sha.txt' in versioning
 assert 'GitHub Environment `release`' in versioning
+
+# CI / Release workflows 安全性：最小權限與 40-hex commit SHA 釘選
+ci_workflow = (root / '.github/workflows/ci.yml').read_text(encoding='utf-8')
+assert 'permissions:\n  contents: read' in ci_workflow
+for wf_name, wf_text in (('ci.yml', ci_workflow), ('release.yml', workflow)):
+    for action in ('actions/checkout', 'actions/setup-python'):
+        matches = re.findall(rf'uses:\s*{re.escape(action)}@([^\s#]+)', wf_text)
+        assert matches, f'{wf_name} missing {action}'
+        for ref in matches:
+            assert re.fullmatch(r'[0-9a-f]{40}', ref), f'{wf_name} {action} not pinned to 40-hex SHA: {ref}'
+
 print('PASS: release workflow publishes an external 40-hex runtime trust anchor')
 PY
 
