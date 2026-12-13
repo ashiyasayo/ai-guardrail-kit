@@ -3,7 +3,7 @@
 替 AI 協作開發加上工具關卡：先完成任務拆解、檢查敏感資料，或在寫入前取得人類核准。
 你可以依需求選擇其中一種模式，不必一次採用全部流程。
 
-支援 Claude Code、Codex、測試版的 Antigravity CLI（`agy`），以及實驗性的 GitHub Copilot（VS Code）。**同一平台、同一專案只啟用一種模式**；
+支援 Claude Code、Codex、測試版的 Antigravity CLI（`agy`），以及實驗性的 GitHub Copilot（VS Code／CLI）。**同一平台、同一專案只啟用一種模式**；
 `integrated-harness` 已整合其他模式的能力，不需疊加安裝。各平台的核准與生命週期不同，不能混用安裝步驟。
 
 ## 從這裡開始
@@ -28,8 +28,8 @@
 | --- | --- | --- |
 | Claude Code | 四種皆支援 | marketplace；其中三種另有 copy-in |
 | Codex | 四種皆支援 | 安裝一個 Loader，再選擇模式 |
-| Antigravity CLI (`agy`)（測試版） | 四種皆支援 | 原生 plugin＋selector（project／user） |
-| GitHub Copilot（Preview） | decomposition-gate、sensitive-data-guard | copy-in |
+| Antigravity CLI (`agy`)（測試版） | 四種皆支援 | 免 clone 遠端安裝（user）；或本機 selector（project／user） |
+| GitHub Copilot（Preview） | decomposition-gate、sensitive-data-guard | marketplace、copy-in |
 
 Copilot 的 Windows 接線僅有 2026 年舊環境的實機紀錄；Windows `launch.ps1`
 編碼已修正為 UTF-8 with BOM 並通過 PowerShell 5.1 隔離測試，但新版 Copilot
@@ -37,7 +37,7 @@ harness 仍有契約相容性風險，且 VS Code 端對端與 macOS／Linux 均
 
 ## 需求環境
 
-- 你要使用的平台：Claude Code CLI、Codex、Antigravity CLI（`agy`），或支援 Agent hooks 的 VS Code／GitHub Copilot。
+- 你要使用的平台：Claude Code CLI、Codex、Antigravity CLI（`agy`），或支援 Agent plugins／hooks 的 VS Code／Copilot CLI。
 - Python 3.9+（四種模式統一版本需求）——**唯一**執行期依賴，僅需直譯器本身，
   hooks 只用標準函式庫，不需 `pip install` 任何套件。Claude Code 與 Codex 的管理腳本
   及 hook 入口皆依序探測 `python3`、`python`、`py -3`（需 Python 3.9+）；Antigravity CLI 的
@@ -217,7 +217,18 @@ Antigravity CLI 支援（測試版）涵蓋全部四種互斥模式（`antigravi
 > `./hooks/launch.sh` 將錯誤與直譯器缺失轉為 `PreToolUse` `deny`（`exit 0`），但 **hook timeout
 > 仍屬宿主級 fail-open**。
 
-先 clone 本儲存庫，於 checkout 根目錄依需求擇一安裝（以 `integrated-harness` 為例）：
+**免 clone 遠端安裝（使用者全域，原生 `agy` CLI）**：
+
+Antigravity 目前**不支援自建第三方遠端 marketplace**（`agy plugin` 無 `marketplace add` 指令，內建 `@<marketplace>` 僅認得 Google 官方市集命名空間），但原生 `agy plugin install` 可直接透過 GitHub 子路徑 URL 安裝到 `~/.gemini/config/plugins/<mode>`，不需先手動 `git clone`（底層仍需本機有 `git` 與 Python 3.9+）。以 `integrated-harness` 為例（其他模式請將最後一段目錄名換為 `decomposition-gate`、`sensitive-data-guard` 或 `harness`；固定版本可將 `main` 換為發布 tag，例如 `v0.19.1`）：
+
+```bash
+agy plugin install https://github.com/ashiyasayo/ai-guardrail-kit/tree/main/antigravity/plugins/integrated-harness
+agy plugin list --json
+```
+
+> **遠端安裝邊界**：此方式**僅限使用者全域（`user` scope）**，並會繞過本專案 selector 的互斥檢查與失敗回滾。同一時間請只啟用一種模式；切換或升級模式前，請先執行 `agy plugin uninstall <舊模式>`，完成後開啟新的 `agy` 對話才會生效。
+
+**本機 checkout＋selector（支援 `project`／`user` 互斥切換與回滾）**：先 clone 本儲存庫，於 checkout 根目錄依需求擇一安裝（以 `integrated-harness` 為例）：
 
 **專案範圍**（安裝到目標專案 `<your-project>/.agents/plugins/<mode>/`，保留既有的非受管 plugin 與 Codex `.agents/plugins/marketplace.json`）：
 
@@ -236,9 +247,9 @@ Antigravity CLI 支援（測試版）涵蓋全部四種互斥模式（`antigravi
 | scope | 安裝位置與結構 | 備註 |
 | --- | --- | --- |
 | `project` | `<your-project>/.agents/plugins/<mode>/` | 附帶 `.ai-guardrail-managed` 標記；切換模式會自動移除同 scope 舊受管模式，並保留非受管 plugin |
-| `user` | 本機 Antigravity 全域 plugin 設定 | 透過 `agy plugin install`／`uninstall`／`enable` 管理，適用所有未另行覆蓋的專案 |
+| `user` | 本機 Antigravity 全域 plugin 設定 | 可由本機 selector（透過 `agy plugin install`／`uninstall`／`enable` 管理）或免 clone GitHub URL 安裝，適用所有未另行覆蓋的專案 |
 
-也可直接使用原生 `agy` CLI 驗證或安裝單一模式目錄（注意：直接以 `agy plugin install` 安裝會繞過本專案 selector 的互斥檢查與失敗回滾）：
+也可直接使用原生 `agy` CLI 驗證或安裝單一模式目錄（`agy plugin validate` 亦接受遠端 GitHub 子路徑 URL；注意：直接以 `agy plugin install` 安裝會繞過本專案 selector 的互斥檢查與失敗回滾）：
 
 ```bash
 agy plugin validate antigravity/plugins/integrated-harness --strict --json
@@ -259,13 +270,56 @@ agy plugin install "$(pwd)/antigravity/plugins/integrated-harness"
 
 ### GitHub Copilot (VS Code)（實驗性，Preview）
 
-兩種模式皆為 copy-in 安裝（無 marketplace／selector），且**互斥、不得同時安裝**。
-先 clone 本儲存庫，在 checkout 根目錄執行下方指令，將 `your-project` 換成目標專案路徑。
+兩種模式可透過 marketplace 或 copy-in 安裝，無 selector；**同一專案只能啟用其中一種**，
+也不要同時啟用 marketplace 與 copy-in 副本，避免 hook 重複執行。
 
 > **目前仍不宜依賴這些 hook 作為正式防護。** 兩模式的 Windows `launch.ps1` 已修正為
 > UTF-8 with BOM 並通過 Windows PowerShell 5.1（CP950）隔離測試；但新版 Copilot
 > harness 的 hook 契約與現有實作仍有落差、命令式提示 hook 輸出不被採用，且尚未完成
 > VS Code 端對端實機驗證。2026 年的舊環境驗證不代表現行版本可用。
+
+**Marketplace（Copilot harness）**：
+
+1. 在 VS Code 開啟 **Chat: Open Customizations**，選擇 **Browse** → **Configure Marketplaces**，
+   新增 `ashiyasayo/ai-guardrail-kit`。
+2. 從 marketplace 選擇並安裝 `decomposition-gate` 或 `sensitive-data-guard`。
+3. 確認選擇的 plugin 已啟用，開啟新的 Copilot 對話，再於測試專案驗證。
+
+也可使用 Copilot CLI（請使用安裝時的介面管理 plugin）：
+
+```bash
+copilot plugin marketplace add ashiyasayo/ai-guardrail-kit
+copilot plugin marketplace browse ai-guardrail-kit-copilot
+
+# 擇一安裝，勿同時啟用
+copilot plugin install decomposition-gate@ai-guardrail-kit-copilot
+# 或：copilot plugin install sensitive-data-guard@ai-guardrail-kit-copilot
+copilot plugin list
+```
+
+切換前先停用或移除已啟用的模式；例如從拆解模式改用敏感資料模式：
+
+```bash
+copilot plugin disable decomposition-gate@ai-guardrail-kit-copilot
+copilot plugin install sensitive-data-guard@ai-guardrail-kit-copilot
+# 若敏感資料模式已安裝，改用 copilot plugin enable sensitive-data-guard@ai-guardrail-kit-copilot
+copilot plugin list
+```
+
+切換後開啟新對話。Marketplace 版需要 Python 3.9+（Unix 使用 `python3`、
+Windows 使用 `python`）。`decomposition-gate` 使用
+`.github/guardrail/plan/decomposition.md`，檔案須包含 `## 已知資訊`、
+`## 缺少的資訊` 及至少一個 `【假設】`；可參考
+[拆解範本](copilot/plugins/decomposition-gate/plan/decomposition.template.md)，
+必要時由人類建立。
+
+安裝不等於護欄生效：請在測試專案以合成資料驗證應阻擋與應放行的工具操作。
+除 hook 邏輯測試外，目前僅在 Copilot CLI 隔離環境驗證 marketplace 註冊與安裝，
+尚未完成實際 hook 端到端驗證。Marketplace 版只註冊 `PreToolUse`，不提供提示詞阻擋；host timeout
+仍可能放行，不可用真實敏感資料測試。
+
+**舊版 Local harness copy-in**：先 clone 本儲存庫，在 checkout 根目錄執行下方指令，
+將 `your-project` 換成目標專案路徑。
 
 **`decomposition-gate`**——透過 `PreToolUse` 封鎖寫入向量
 （`create_file`／`multi_replace_string_in_file`／`run_in_terminal`）直到完成拆解：
@@ -341,8 +395,8 @@ Code session，接著可以繼續對話。命令會在目前工作目錄執行�
   實機契約驗證，Windows 路徑未實機驗證）。
 - **Claude 與 Antigravity 的 plugin 有版號欄位**（`.claude-plugin/plugin.json` 與
   `antigravity/plugins/<mode>/plugin.json`），代表該模式自身的行為版本，**不等於**
-  repo 版本；Codex 與 Copilot 的 plugin 格式沒有版號欄位，一律以 repo tag 指稱版本。
-- 釘版本：Codex marketplace 可指定發布 tag；選擇 runtime 時則必須使用 Release 提供的完整 commit SHA。Claude／Copilot／Antigravity CLI 可 clone 指定 tag 後再以 copy-in 或 `select-antigravity-mode` 安裝。
+  repo 版本；Codex 不提供版本欄位，Copilot marketplace 的選填欄位未使用；均以 repo tag 指稱版本。
+- 釘版本：Codex marketplace 可指定發布 tag；選擇 runtime 時則必須使用 Release 提供的完整 commit SHA。Antigravity CLI 免 clone 遠端安裝可直接在 GitHub 子路徑 URL 指定發布 tag（`/tree/vX.Y.Z/antigravity/plugins/<mode>`）；Claude／Copilot 或 Antigravity 專案範圍 selector 則可 clone 指定 tag 後再以 copy-in 或 `select-antigravity-mode` 安裝。
 
 ## 移除 Plugin
 
@@ -401,10 +455,25 @@ guardrail_bin="${CODEX_HOME:-$HOME/.codex}/guardrail/bin"
 ./scripts/select-antigravity-mode --remove --scope project /path/to/your-project
 ./scripts/verify-antigravity-mode --no-managed-mode --scope project /path/to/your-project
 
-# 移除使用者全域範圍
+# 移除使用者全域範圍（selector）
 ./scripts/select-antigravity-mode --remove --scope user
 ./scripts/verify-antigravity-mode --no-managed-mode --scope user
+
+# 免 clone 原生遠端安裝（user scope）
+agy plugin uninstall integrated-harness
+agy plugin list --json
 ```
+
+### Copilot marketplace
+
+在 VS Code Customizations 的 Plugins 頁移除，或透過安裝時使用的 Copilot CLI 執行：
+
+```bash
+copilot plugin uninstall decomposition-gate@ai-guardrail-kit-copilot
+# sensitive-data-guard 請替換為該模式的 plugin 名稱
+```
+
+移除後開啟新對話；拆解文件不會自動刪除。
 
 ### copy-in（Claude Code／GitHub Copilot）
 
@@ -491,13 +560,13 @@ SDG 的完整能力已獨立列於上表。
 
 | 項目 | Claude Code | Codex | Antigravity CLI (`agy`，測試版) |
 | --- | --- | --- | --- |
-| Repository marketplace / 原生套件 | 有，manifest 位於 `.claude-plugin/marketplace.json` | 有，manifest 位於 `.agents/plugins/marketplace.json` | 原生 plugin 位於 `antigravity/plugins/<mode>/`（`plugin.json`＋`hooks.json`） |
+| Repository marketplace / 原生套件 | 有，manifest 位於 `.claude-plugin/marketplace.json` | 有，manifest 位於 `.agents/plugins/marketplace.json` | 原生 plugin 位於 `antigravity/plugins/<mode>/`（`plugin.json`＋`hooks.json`）；平台不支援自建第三方遠端 marketplace，支援以 GitHub 子路徑 URL 免 clone 直接安裝 |
 | 可選模式 | `decomposition-gate`、`sensitive-data-guard`、`harness`、`integrated-harness` | 同 Claude | 同 Claude |
 | 模式互斥 selector | `scripts/select-claude-mode` | `scripts/select-codex-mode` | `scripts/select-antigravity-mode` |
 | 安裝狀態驗證 | `scripts/verify-claude-mode` | `scripts/verify-codex-mode` | `scripts/verify-antigravity-mode`（含套件驗證與 `agy plugin validate --strict` 測試） |
-| 支援 scope | selector 管理 `project`／`local`／`user`；原生 CLI 也可直接 user 安裝 | runtime selector 管理 `project`／`local`／`user`；路徑分別為 `.codex/guardrail/runtime.json`、`runtime.local.json`、`$CODEX_HOME/guardrail/default-runtime.json` | selector 管理 `project`（`<project>/.agents/plugins/<mode>/`）與 `user`（`agy plugin` 全域安裝） |
+| 支援 scope | selector 管理 `project`／`local`／`user`；原生 CLI 也可直接 user 安裝 | runtime selector 管理 `project`／`local`／`user`；路徑分別為 `.codex/guardrail/runtime.json`、`runtime.local.json`、`$CODEX_HOME/guardrail/default-runtime.json` | selector 管理 `project`（`<project>/.agents/plugins/<mode>/`）與 `user`（`agy plugin` 全域安裝）；原生 GitHub 子路徑 URL 亦支援免 clone `user` scope 安裝（不經 selector 互斥／回滾） |
 | copy-in 發佈 | 有；`decomposition-gate`、`harness`、`integrated-harness` 的根目錄 `.claude/` 可直接複製 | 無；不可沿用 Claude copy-in | 無獨立 copy-in 目錄；`--scope project` 即將套件複製至專案 `.agents/plugins/` |
-| 全域預設 | 原生 CLI 以 `user` scope 安裝；無專用 repository global installer | 全域只安裝 loader；IH wrapper 設定 user fallback，不安裝 mode plugin | `select-antigravity-mode <mode> --scope user` |
+| 全域預設 | 原生 CLI 以 `user` scope 安裝；無專用 repository global installer | 全域只安裝 loader；IH wrapper 設定 user fallback，不安裝 mode plugin | `select-antigravity-mode <mode> --scope user` 或 `agy plugin install https://github.com/ashiyasayo/ai-guardrail-kit/tree/<ref>/antigravity/plugins/<mode>` |
 | 保留其他既有 hooks / plugin | selector 管理自己的 plugin 狀態 | loader/global wrapper 只管理自身 marker，保留其他 hooks | `project` 僅管理帶 `.ai-guardrail-managed` 標記的目錄，保留非受管 plugin 與 Codex `marketplace.json` |
 | 政策範本安裝 | IH 由使用者建立專案或個人政策 | selector 選 IH 時，個人政策不存在才建立；不覆寫既有檔 | IH 唯讀 fallback 至 plugin 內附範本；專案／個人政策由使用者建立 |
 | 生效時機 | 選擇、更新或移除後開新 Claude Code session | 選擇、更新或移除後開新 Codex thread | 選擇、更新或移除後啟動新 `agy` 對話 |

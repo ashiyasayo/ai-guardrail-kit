@@ -14,6 +14,11 @@
 > 契約尚未相容驗證，且尚未完成 VS Code 端對端與 macOS／Linux 實機驗證。
 > 上述舊環境實機結果不保證現行版本可用。
 
+> **Marketplace**：此目錄也可由 `ai-guardrail-kit-copilot` marketplace 安裝。
+> 新版 Copilot harness 使用本目錄的 `plugin.json`、
+> `com.github.copilot/hooks/hooks.json` 與 `marketplace_hook.py`，不需複製 `hooks/`。
+> 實際工具攔截尚未完成 VS Code 端對端驗證。僅啟用一種模式，不要同時啟用 copy-in。
+
 ---
 
 ## 功能與用途
@@ -70,6 +75,20 @@ copilot/plugins/decomposition-gate/
 
 ## 安裝
 
+### Marketplace
+
+```bash
+copilot plugin marketplace add ashiyasayo/ai-guardrail-kit
+copilot plugin install decomposition-gate@ai-guardrail-kit-copilot
+```
+
+VS Code 可在 **Chat: Open Customizations** 新增同一 marketplace 並安裝此模式。
+使用 Python 3.9+；Unix 使用 `python3`，Windows 使用 `python`。啟動新對話，於
+測試專案確認 hook 實際運作。拆解檔仍由使用者或 agent 建立，路徑與下方相同；
+必要時由人類建立，內容須含三個必要標記。
+
+### 舊版 Local harness copy-in
+
 1. 將 `hooks/` 內全部檔案複製到目標 repo 的 `.github/hooks/`（四支同層，
    `from hook_protocol import` 靠 Python 的 script-dir sys.path 解析）：
 
@@ -102,6 +121,12 @@ copilot/plugins/decomposition-gate/
 ---
 
 ## 解除安裝
+
+Marketplace 版可在 VS Code Customizations 的 Plugins 頁移除，或以安裝時使用的
+Copilot CLI 執行 `copilot plugin uninstall decomposition-gate@ai-guardrail-kit-copilot`。
+移除後開啟新對話；保留已填寫的拆解檔。
+
+**Copy-in**：
 
 先關閉 VS Code，從目標專案 `.github/hooks/` 只刪除本模式複製的
 `decomposition-gate.json`、`launch.ps1`、`launch.sh`、`decomposition_gate.py` 與

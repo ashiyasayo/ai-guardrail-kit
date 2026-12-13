@@ -1,0 +1,16 @@
+{
+  "name": "ai-guardrail-kit-copilot",
+  "owner": {
+    "name": "ai-guardrail-kit"
+  },
+  "plugins": [
+    {
+      "name": "decomposition-gate",
+      "source": "./copilot/plugins/decomposition-gate"
+    },
+    {
+      "name": "sensitive-data-guard",
+      "source": "./copilot/plugins/sensitive-data-guard"
+    }
+  ]
+}

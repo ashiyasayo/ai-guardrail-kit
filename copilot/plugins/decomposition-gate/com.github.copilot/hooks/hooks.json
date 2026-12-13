@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "type": "command",
+        "bash": "python3 \"${PLUGIN_ROOT}/marketplace_hook.py\" decomposition_gate.py",
+        "powershell": "python \"${PLUGIN_ROOT}/marketplace_hook.py\" decomposition_gate.py"
+      }
+    ]
+  }
+}

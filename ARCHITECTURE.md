@@ -11,9 +11,9 @@
 
 四種模式是互斥的產品邊界，不是可任意疊加的 feature flags。Claude selector 會管理
 其平台的模式安裝；Codex selector 只釘住每專案 runtime，不 add/remove mode plugin。
-Copilot 為 copy-in、
-無 selector，互斥性由安裝者負責：兩個 Copilot 模式都註冊 `PreToolUse` 且都含
-`hook_protocol.py`，同時複製進 `.github/hooks/` 會衝突。
+Copilot 提供 copy-in 與 marketplace，但無 selector，互斥性由安裝者負責：兩個模式都
+註冊 `PreToolUse`；copy-in 共用檔名，同時複製進 `.github/hooks/` 會衝突，marketplace
+也不可與另一模式或 copy-in 副本同時啟用。
 
 Claude `decomposition-gate` 的 copy-in 與 marketplace 發佈皆由 SessionStart 載入
 同一份風險分級協定；同步測試守護主協定、subagent 協定及注入 hook。Codex
@@ -93,9 +93,10 @@ feature 及實際 sandbox 執行仍未驗證。完整影響矩陣見
 | Codex | 四種模式 | runtime archive／selector（project、local、user） | `shared/core/`、`shared/codex/`、`codex/plugins/`、`scripts/codex-runtime-manager.py` | core/shared 同步、manifest/archive/cache、A/B scope、offline、rollback 測試 |
 | Codex | loader | marketplace／global install | `shared/skills/`、`codex/plugins/ai-guardrail-loader/`、`$CODEX_HOME/guardrail/` | 共用技能同步、loader bootstrap、hook slot、plugin-id 與 rollback 測試 |
 | Codex | `integrated-harness` | global compatibility wrapper | `scripts/install-codex-global-integrated-harness`、user selector | policy 不覆寫、legacy marker 遷移測試 |
-| Copilot | `decomposition-gate` | copy-in | `shared/copilot/`、`copilot/plugins/decomposition-gate/` | shared 同步檢查、Copilot smoke test；Preview 平台限制另見相關文件 |
-| Copilot | `sensitive-data-guard` | copy-in | `shared/core/`、`shared/copilot/`、`copilot/plugins/sensitive-data-guard/` | core/shared 同步檢查、四平台 PII 與憑證行為測試、Copilot smoke test |
+| Copilot | `decomposition-gate` | copy-in、marketplace | `shared/copilot/`、`copilot/plugins/decomposition-gate/` | shared 同步、模式及 marketplace 轉接測試；實機限制另見下文 |
+| Copilot | `sensitive-data-guard` | copy-in、marketplace | `shared/core/`、`shared/copilot/`、`copilot/plugins/sensitive-data-guard/` | core/shared 同步、四平台 PII 與憑證行為、模式及 marketplace 轉接測試 |
 | Antigravity | 四種模式 | 原生 plugin／selector（project、user） | `shared/core/`、`shared/antigravity/`、`shared/skills/`、`antigravity/plugins/`、`scripts/antigravity-mode-lib.sh` | core/shared 同步、技能同步、四平台 PII 一致性、實機契約對應 guardrail 與兩 scope mode switch 測試、`agy plugin validate --strict` |
+| Antigravity | 四種模式 | 免 clone 原生遠端安裝（user） | `agy plugin install https://github.com/ashiyasayo/ai-guardrail-kit/tree/<ref>/antigravity/plugins/<mode>`；不經 repository selector | 套件自包含檢查、Git `100755` 權限位、`agy plugin validate --strict` 與文件契約測試 |
 
 若某次變更對矩陣中的版本不適用，交付說明必須列出該版本及原因。已有 `shared/`
 單一事實來源的功能一律先改來源再同步；無法共用檔案者以共同測試語料驗證行為，
@@ -126,7 +127,8 @@ marketplace 版沒有 `CLAUDE.md`，改由同一個 SessionStart hook 在設定�
 Claude copy-in、Claude marketplace 與 Codex loader 保留實體副本，以
 `scripts/sync-shared-skills` 產生並由同步測試逐位元組守護。Codex runtime
 archive 只承載 mode hooks；技能由唯一可安裝的 loader plugin 提供，因此不重複塞入
-runtime archive。Copilot 目前沒有此專案可用的 skill 載入介面，故不發佈這五個技能。
+runtime archive。Copilot marketplace 雖支援 skills，本專案目前尚未將這五個技能移植至
+Copilot，故不隨其兩種模式發佈。
 
 風險分級路由屬執行方法，放在技能 description、Claude reasoning protocol 與 Codex
 skill 指引；`orchestration-policy.md` 仍只承載人類設定的授權、成本及環境邊界，避免
@@ -193,13 +195,14 @@ OCR 引擎。二進位附件與影像內容的抽取、OCR、檔案型別驗證�
 
 ## 版號載體的不對稱
 
-三個平台的 plugin 格式不同，能承載版號的欄位也不同——這是結構事實，不是疏漏：
+各平台的 plugin 格式不同，能承載版號的欄位也不同：
 
 | 平台 | 版號載體 |
 | --- | --- |
 | Claude Code | `claude/plugins/<mode>/.claude-plugin/plugin.json` 的 `version`（平台介面欄位） |
 | Codex | 無（plugin 目錄僅 `hooks/`、`skills/` 等內容） |
-| GitHub Copilot | 無（設定為 `.github/hooks/*.json`，格式無版號欄位） |
+| Antigravity | `antigravity/plugins/<mode>/plugin.json` 的 `version`（平台介面欄位） |
+| GitHub Copilot | marketplace plugin 的 `version` 為選填；本專案未使用，copy-in hook 設定無版號 |
 
 因此發布座標統一為 **repo 的 Git tag**，而非 per-plugin 版號；本專案刻意不為
 Codex／Copilot 另建版號檔案，以免產生無平台讀取、無機制同步的第二套真相來源。
@@ -212,21 +215,26 @@ Codex／Copilot 另建版號檔案，以免產生無平台讀取、無機制同�
 偵測規則，平台接線不同，`sensitive-data-guard` 另有三項刻意的產品行為差異
 （見上方「sensitive-data-guard 資料流」）。
 
-**目前不宜依賴 Copilot hook 作為防護**：Windows PowerShell 5.1／CP950 隔離測試中，
-兩模式的啟動器分別輸出啟動器錯誤及發生解析錯誤；新版 Copilot harness 的事件、
-工具名稱與決策輸出也與現有實作不同，尚未完成實機驗證。舊版 Local harness 與
-新版 Copilot harness 的錯誤處理不可互相推論。
+**目前不宜依賴 Copilot hook 作為防護**：Windows 啟動器編碼已修復並通過隔離測試，
+但 marketplace 的新版 Copilot harness 尚未完成 VS Code 端對端與各平台實機驗證；
+舊版 Local harness 與新版 Copilot harness 的錯誤處理不可互相推論。
 
-- **執行模型**：VS Code Agent hooks（Preview）的 `PreToolUse`（`sensitive-data-guard`
-  另含 `UserPromptSubmit`）→ 平台薄啟動器（`launch.ps1`／`launch.sh`）→ 單一 Python
-  邏輯。來源佈局＝部署佈局：`hooks/` 整包複製到目標 repo 的 `.github/hooks/`。
+Marketplace 目錄 `.github/plugin/marketplace.json` 與 Claude／Codex 目錄分離，兩個
+Agent Plugins 1.0 plugin 使用 `com.github.copilot/hooks/hooks.json`。共用的
+`shared/copilot/marketplace_hook.py` 呼叫相同模式邏輯，將舊版巢狀決策轉成新版
+`permissionDecision`；錯誤以非零狀態交由新版 command hook 處理。新版 timeout 仍可能
+fail-open。Marketplace 僅註冊 `PreToolUse`，不宣稱能阻擋提示詞。
+
+- **執行模型**：copy-in 的 VS Code Agent hooks 經 `launch.ps1`／`launch.sh` 呼叫 Python；
+  `sensitive-data-guard` 另註冊未驗證的 `UserPromptSubmit`。Marketplace 經轉接器呼叫相同
+  Python 邏輯，僅註冊 `PreToolUse`。copy-in 將 `hooks/` 整包複製到 `.github/hooks/`。
 - **共用來源**：`hook_protocol.py` 與 `pii_patterns.py` 以 `shared/copilot/` 為唯一
   審核來源，由 `scripts/sync-copilot-hook-copies` 同步。**啟動器刻意不共用**：
   Windows 啟動器是 Copilot 移植風險最高的產物，且兩模式互斥安裝、永不共存，
   跨模式分歧沒有執行期交互風險；`sensitive-data-guard` 的啟動器為參數化版本
   （兩個進入點、錯誤路徑的 `hookEventName` 依事件而異）。
-- **管制向量**：`create_file`、`multi_replace_string_in_file`（依本質），以及
-  `run_in_terminal`（**整體 gate**——shell 語法無法證明無寫入，比照 Codex `exec_command`；
+- **管制向量**：`create_file`、`multi_replace_string_in_file`、`Write`、`Edit`、
+  `MultiEdit`（依本質），以及 `run_in_terminal`／`Bash`（**整體 gate**——shell 語法無法證明無寫入，比照 Codex `exec_command`；
   spike 證明對抗性 agent 會用終端機繞過寫入意圖正則）。唯讀與未知工具放行。
 - **拆解產出物**：`.github/guardrail/plan/decomposition.md`；逃生口 `.gate_disabled` 同目錄。
 - **平台約束（Phase 0 spike 實證）**：設定用 `.github/hooks/*.json` 扁平格式 + 分平台鍵 +
@@ -271,3 +279,10 @@ Codex／Copilot 另建版號檔案，以免產生無平台讀取、無機制同�
     主協定（`integrated-harness` 含 `ORCHESTRATOR.md`）或 `reasoning-protocol-subagent.md`。
 - **已知平台邊界**：`hooks.json` 僅提供單一 `command` 欄位（Unix `sh -c`／Windows `cmd /c`），
   目前僅於 macOS 完成實機 Spike；Windows 環境尚未實機驗證。
+- **遠端安裝與 Marketplace 邊界**：Antigravity 目前不支援自建第三方遠端 marketplace
+  （無 `marketplace add` 指令，且 `@<marketplace>` 僅認得官方市集命名空間 `antigravity-plugins-official`
+  與 `antigravity-plugins-partners`），故免 clone 遠端安裝採用原生 GitHub 子路徑 URL
+  （支援 branch 或發布 tag 釘版，安裝至 `~/.gemini/config/plugins/<mode>`，僅 `user` scope
+  且不經 selector 互斥／回滾）。各套件皆自包含且於 Git 保留 `hooks/launch.sh` 與進入點 `.py` 的
+  `100755` 權限位；完整實測與決策記錄於
+  `.docs/vault/decisions/2026-12-13-antigravity-remote-install.md`。

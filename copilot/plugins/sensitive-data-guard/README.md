@@ -18,6 +18,10 @@
 > `PreToolUse` 且都包含 `hook_protocol.py`，同時複製進 `.github/hooks/` 會互相衝突。
 > 安裝前請先移除另一個模式的檔案。
 
+> **Marketplace**：此目錄也可由 `ai-guardrail-kit-copilot` marketplace 安裝。
+> 新版 Copilot harness 的套件只註冊 `PreToolUse`，不提供提示詞阻擋；VS Code
+> 端到端行為尚未驗證。僅啟用一種模式，不要同時啟用 copy-in。
+
 ---
 
 ## 功能與用途
@@ -92,6 +96,19 @@ copilot/plugins/sensitive-data-guard/
 
 ## 安裝
 
+### Marketplace
+
+```bash
+copilot plugin marketplace add ashiyasayo/ai-guardrail-kit
+copilot plugin install sensitive-data-guard@ai-guardrail-kit-copilot
+```
+
+VS Code 可在 **Chat: Open Customizations** 新增同一 marketplace 並安裝此模式。
+使用 Python 3.9+；Unix 使用 `python3`，Windows 使用 `python`。啟動新對話並在
+測試專案驗證工具輸入的阻擋與放行；不可依賴此套件阻擋提示詞。
+
+### 舊版 Local harness copy-in
+
 1. 將 `hooks/` 內全部檔案複製到目標 repo 的 `.github/hooks/`（同層，
    `from hook_protocol import` 靠 Python 的 script-dir sys.path 解析）：
 
@@ -121,6 +138,12 @@ copilot/plugins/sensitive-data-guard/
 
 ## 解除安裝
 
+Marketplace 版可在 VS Code Customizations 的 Plugins 頁移除，或以安裝時使用的
+Copilot CLI 執行 `copilot plugin uninstall sensitive-data-guard@ai-guardrail-kit-copilot`。
+移除後開啟新對話。
+
+**Copy-in**：
+
 先關閉 VS Code，從目標專案 `.github/hooks/` 只刪除本模式複製的
 `sensitive-data-guard.json`、`launch.ps1`、`launch.sh`、`sensitive_data_guard.py`、
 `block_pii_prompt.py`、`block_secrets.py`、`secret_rules.py`、`pii_patterns.py` 與 `hook_protocol.py`。
@@ -134,11 +157,11 @@ Reload Window 後以 Copilot `/hooks` 確認 `PreToolUse` 和 `UserPromptSubmit`
 
 ## 運作原理
 
-- **兩個事件**：`PreToolUse` 執行憑證檢查後執行個資檢查，任一命中即 deny；
-  `UserPromptSubmit` 只檢查個資（與 Claude／Codex 的模式邊界一致，提示詞不擋憑證）。
+- **事件**：兩種發佈方式的 `PreToolUse` 都先檢查憑證，再檢查個資；任一命中即 deny。
+  僅舊版 copy-in 註冊 `UserPromptSubmit` 檢查個資，其阻擋效果未驗證。
 - **編碼**：入站讀原始位元組並以 UTF-8 解碼；出站輸出 **ASCII-safe JSON** 以繞過
   Windows cp950 locale。
-- **fail-open 鐵律**：VS Code 對「hook 執行出錯」或「輸出非 JSON」一律放行工具。
+- **舊版 Local harness fail-open**：VS Code 對「hook 執行出錯」或「輸出非 JSON」放行工具。
   故啟動器對任何例外都自印 deny，且輸出形狀必須與事件相符——對 `UserPromptSubmit`
   輸出 `PreToolUse` 形狀很可能被忽略而等同沒擋。
 - **誤判降低**：憑證規則對明顯佔位符（`YOUR_API_KEY`、`<token>`、`${VAR}` 等）放行；
