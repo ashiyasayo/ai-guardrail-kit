@@ -15,6 +15,17 @@ All notable changes to this project are documented in this file.
   兩種模式仍互斥，copy-in 保留。Marketplace 不提供提示詞阻擋，VS Code 端到端與
   Windows／Linux 實機行為仍待驗證，不宜作為正式防護。
 
+### Changed
+
+- 補齊 Antigravity CLI（`agy`）四種模式的**免 clone 遠端安裝**文件與同步說明（透過原生
+  `agy plugin install https://github.com/ashiyasayo/ai-guardrail-kit/tree/<ref>/antigravity/plugins/<mode>`
+  支援 branch 或發布 tag 釘版，並誠實揭露平台不支援自建第三方遠端 marketplace、僅限
+  `user` scope 及繞過 selector 互斥／回滾的邊界），同步更新 `README.md`、`CLI_REFERENCE.md`、
+  `ARCHITECTURE.md`、`VERSIONING.md` 與四個 `antigravity/plugins/*/README.md`。
+- 擴充 `tests/antigravity_plugins_test.sh`，納入套件自包含與 Git `100755` 權限位檢查、
+  跨文件遠端安裝契約驗證、隔離 `HOME` 原生 `agy plugin` 安裝／查詢／移除驗證，以及
+  `AGK_LIVE_REMOTE_TEST=1` 真遠端 GitHub 連網驗證路徑。
+
 ## [0.19.1] - 2026-12-13
 
 ### Changed

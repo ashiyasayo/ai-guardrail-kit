@@ -15,7 +15,8 @@ Antigravity CLI 四個平台。Claude 與 Antigravity plugin 的 `plugin.json` �
 
 1. **消費單位就是整個 repo 的一個 ref。** Codex 以
    `codex plugin marketplace add ... --ref <ref> --sparse` 註冊、Claude marketplace
-   走預設分支、Copilot 可透過 marketplace 或直接複製 `copilot/plugins/` 下的檔案。這些安裝機制都**無法**
+   走預設分支、Copilot 可透過 marketplace 或直接複製 `copilot/plugins/` 下的檔案，
+   Antigravity 免 clone 遠端安裝則透過 GitHub repo ref（branch／tag）子路徑消費對應模式目錄。這些安裝機制都**無法**
    只取用某個 plugin 的某個版本，因此獨立的 per-plugin 版本線在消費端不可解析。Codex
    runtime manifest 的 `ref`、archive path 與 SHA-256 描述內容；正式 runtime 的 commit
    identity 由官方 Release 另行發布，不是新的 per-plugin 版號。
@@ -182,6 +183,17 @@ git clone --depth 1 --branch v0.1.0 https://github.com/ashiyasayo/ai-guardrail-k
 
 Copilot 的 copy-in 同樣可從指定 tag 的原始碼取檔；marketplace 的 ref 支援與更新
 方式依使用的 Copilot client 而異，請參考該 client 的文件。
+
+Antigravity CLI 目前不支援自建第三方遠端 marketplace，但原生 `agy plugin validate` 與
+`agy plugin install` 支援直接在 GitHub 子路徑 URL 指定發布 tag（僅限 `user` scope，且繞過
+本專案 selector 的互斥檢查與失敗回滾）：
+
+```bash
+agy plugin install https://github.com/ashiyasayo/ai-guardrail-kit/tree/v0.19.1/antigravity/plugins/integrated-harness
+```
+
+若需要 `project` scope 或本專案 selector 互斥管理，請先 `git clone --depth 1 --branch vX.Y.Z ...`
+再執行 `./scripts/select-antigravity-mode`。
 
 ---
 

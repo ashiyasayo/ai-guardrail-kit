@@ -12,7 +12,20 @@
 
 ## 安裝與驗證
 
+從儲存庫根目錄使用 selector（專案範圍或 `--scope user`）：
+
 ```bash
 ./scripts/select-antigravity-mode integrated-harness --scope project /path/to/project
 ./scripts/verify-antigravity-mode integrated-harness --scope project /path/to/project
+```
+
+免 clone 遠端安裝（使用者全域，原生 `agy` CLI；僅限 `user` scope，並會繞過本專案 selector 的互斥檢查與失敗回滾，變更後請開新 `agy` 對話）：
+
+```bash
+# 將 main 換成發布 tag（例如 v0.19.1）可固定版本
+agy plugin install https://github.com/ashiyasayo/ai-guardrail-kit/tree/main/antigravity/plugins/integrated-harness
+agy plugin list --json
+
+# 切換至其他模式前請先移除，避免多個互斥模式同時啟用
+agy plugin uninstall integrated-harness
 ```

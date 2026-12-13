@@ -96,6 +96,7 @@ feature 及實際 sandbox 執行仍未驗證。完整影響矩陣見
 | Copilot | `decomposition-gate` | copy-in、marketplace | `shared/copilot/`、`copilot/plugins/decomposition-gate/` | shared 同步、模式及 marketplace 轉接測試；實機限制另見下文 |
 | Copilot | `sensitive-data-guard` | copy-in、marketplace | `shared/core/`、`shared/copilot/`、`copilot/plugins/sensitive-data-guard/` | core/shared 同步、四平台 PII 與憑證行為、模式及 marketplace 轉接測試 |
 | Antigravity | 四種模式 | 原生 plugin／selector（project、user） | `shared/core/`、`shared/antigravity/`、`shared/skills/`、`antigravity/plugins/`、`scripts/antigravity-mode-lib.sh` | core/shared 同步、技能同步、四平台 PII 一致性、實機契約對應 guardrail 與兩 scope mode switch 測試、`agy plugin validate --strict` |
+| Antigravity | 四種模式 | 免 clone 原生遠端安裝（user） | `agy plugin install https://github.com/ashiyasayo/ai-guardrail-kit/tree/<ref>/antigravity/plugins/<mode>`；不經 repository selector | 套件自包含檢查、Git `100755` 權限位、`agy plugin validate --strict` 與文件契約測試 |
 
 若某次變更對矩陣中的版本不適用，交付說明必須列出該版本及原因。已有 `shared/`
 單一事實來源的功能一律先改來源再同步；無法共用檔案者以共同測試語料驗證行為，
@@ -278,3 +279,10 @@ fail-open。Marketplace 僅註冊 `PreToolUse`，不宣稱能阻擋提示詞。
     主協定（`integrated-harness` 含 `ORCHESTRATOR.md`）或 `reasoning-protocol-subagent.md`。
 - **已知平台邊界**：`hooks.json` 僅提供單一 `command` 欄位（Unix `sh -c`／Windows `cmd /c`），
   目前僅於 macOS 完成實機 Spike；Windows 環境尚未實機驗證。
+- **遠端安裝與 Marketplace 邊界**：Antigravity 目前不支援自建第三方遠端 marketplace
+  （無 `marketplace add` 指令，且 `@<marketplace>` 僅認得官方市集命名空間 `antigravity-plugins-official`
+  與 `antigravity-plugins-partners`），故免 clone 遠端安裝採用原生 GitHub 子路徑 URL
+  （支援 branch 或發布 tag 釘版，安裝至 `~/.gemini/config/plugins/<mode>`，僅 `user` scope
+  且不經 selector 互斥／回滾）。各套件皆自包含且於 Git 保留 `hooks/launch.sh` 與進入點 `.py` 的
+  `100755` 權限位；完整實測與決策記錄於
+  `.docs/vault/decisions/2026-12-13-antigravity-remote-install.md`。

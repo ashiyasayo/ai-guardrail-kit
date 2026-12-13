@@ -473,6 +473,18 @@ agy plugin validate antigravity/plugins/integrated-harness --strict --json
 agy plugin install "$(pwd)/antigravity/plugins/integrated-harness"
 ```
 
+免 clone 遠端驗證、安裝與移除（`user` scope，原生 `agy` CLI；繞過 selector 互斥與回滾）：
+
+```bash
+# 免 clone 遠端驗證與安裝（將 main 換成發布 tag 如 v0.19.1 可固定版本）
+agy plugin validate https://github.com/ashiyasayo/ai-guardrail-kit/tree/main/antigravity/plugins/integrated-harness --strict --json
+agy plugin install https://github.com/ashiyasayo/ai-guardrail-kit/tree/main/antigravity/plugins/integrated-harness
+agy plugin list --json
+
+# 切換模式前先移除舊模式，避免多個互斥模式同時啟用
+agy plugin uninstall integrated-harness
+```
+
 `integrated-harness` 的 `strict` 模式人類核准命令由閘門於 deny 訊息動態顯示，形式為：
 
 ```bash
