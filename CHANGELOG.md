@@ -8,6 +8,8 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-13
+
 ### Added
 
 - Copilot 的 `decomposition-gate` 與 `sensitive-data-guard` 新增獨立 marketplace
