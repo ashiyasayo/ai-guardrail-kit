@@ -3,7 +3,7 @@
 替 AI 協作開發加上工具關卡：先完成任務拆解、檢查敏感資料，或在寫入前取得人類核准。
 你可以依需求選擇其中一種模式，不必一次採用全部流程。
 
-支援 Claude Code、Codex、測試版的 Antigravity CLI（`agy`），以及實驗性的 GitHub Copilot（VS Code）。**同一平台、同一專案只啟用一種模式**；
+支援 Claude Code、Codex、測試版的 Antigravity CLI（`agy`），以及實驗性的 GitHub Copilot（VS Code／CLI）。**同一平台、同一專案只啟用一種模式**；
 `integrated-harness` 已整合其他模式的能力，不需疊加安裝。各平台的核准與生命週期不同，不能混用安裝步驟。
 
 ## 從這裡開始
@@ -37,7 +37,7 @@ harness 仍有契約相容性風險，且 VS Code 端對端與 macOS／Linux 均
 
 ## 需求環境
 
-- 你要使用的平台：Claude Code CLI、Codex、Antigravity CLI（`agy`），或支援 Agent hooks 的 VS Code／GitHub Copilot。
+- 你要使用的平台：Claude Code CLI、Codex、Antigravity CLI（`agy`），或支援 Agent plugins／hooks 的 VS Code／Copilot CLI。
 - Python 3.9+（四種模式統一版本需求）——**唯一**執行期依賴，僅需直譯器本身，
   hooks 只用標準函式庫，不需 `pip install` 任何套件。Claude Code 與 Codex 的管理腳本
   及 hook 入口皆依序探測 `python3`、`python`、`py -3`（需 Python 3.9+）；Antigravity CLI 的
@@ -278,21 +278,45 @@ agy plugin install "$(pwd)/antigravity/plugins/integrated-harness"
 > harness 的 hook 契約與現有實作仍有落差、命令式提示 hook 輸出不被採用，且尚未完成
 > VS Code 端對端實機驗證。2026 年的舊環境驗證不代表現行版本可用。
 
-**Marketplace（Copilot harness）**：在 VS Code 開啟 **Chat: Open Customizations**，
-新增 marketplace `ashiyasayo/ai-guardrail-kit`，選擇並安裝其中一個模式，然後開啟新對話。
-也可使用 Copilot CLI（安裝位置與 VS Code 介面可能不同）：
+**Marketplace（Copilot harness）**：
+
+1. 在 VS Code 開啟 **Chat: Open Customizations**，選擇 **Browse** → **Configure Marketplaces**，
+   新增 `ashiyasayo/ai-guardrail-kit`。
+2. 從 marketplace 選擇並安裝 `decomposition-gate` 或 `sensitive-data-guard`。
+3. 確認選擇的 plugin 已啟用，開啟新的 Copilot 對話，再於測試專案驗證。
+
+也可使用 Copilot CLI（請使用安裝時的介面管理 plugin）：
 
 ```bash
 copilot plugin marketplace add ashiyasayo/ai-guardrail-kit
+copilot plugin marketplace browse ai-guardrail-kit-copilot
+
+# 擇一安裝，勿同時啟用
 copilot plugin install decomposition-gate@ai-guardrail-kit-copilot
-# 或改裝 sensitive-data-guard@ai-guardrail-kit-copilot，勿同時啟用
+# 或：copilot plugin install sensitive-data-guard@ai-guardrail-kit-copilot
+copilot plugin list
 ```
 
-切換前先停用或移除已啟用的模式。Marketplace 版需要 Python 3.9+（Unix 使用 `python3`、
-Windows 使用 `python`）；`decomposition-gate` 仍使用
-`.github/guardrail/plan/decomposition.md`，需先建立含必要標記的拆解檔，必要時由人類
-建立。Marketplace 版只註冊 `PreToolUse`：新版命令式提示 hook 不提供提示阻擋。
-安裝不等於護欄生效，請在測試專案驗證實際攔截與放行；host timeout 仍可能放行。
+切換前先停用或移除已啟用的模式；例如從拆解模式改用敏感資料模式：
+
+```bash
+copilot plugin disable decomposition-gate@ai-guardrail-kit-copilot
+copilot plugin install sensitive-data-guard@ai-guardrail-kit-copilot
+# 若敏感資料模式已安裝，改用 copilot plugin enable sensitive-data-guard@ai-guardrail-kit-copilot
+copilot plugin list
+```
+
+切換後開啟新對話。Marketplace 版需要 Python 3.9+（Unix 使用 `python3`、
+Windows 使用 `python`）。`decomposition-gate` 使用
+`.github/guardrail/plan/decomposition.md`，檔案須包含 `## 已知資訊`、
+`## 缺少的資訊` 及至少一個 `【假設】`；可參考
+[拆解範本](copilot/plugins/decomposition-gate/plan/decomposition.template.md)，
+必要時由人類建立。
+
+安裝不等於護欄生效：請在測試專案以合成資料驗證應阻擋與應放行的工具操作。
+除 hook 邏輯測試外，目前僅在 Copilot CLI 隔離環境驗證 marketplace 註冊與安裝，
+尚未完成實際 hook 端到端驗證。Marketplace 版只註冊 `PreToolUse`，不提供提示詞阻擋；host timeout
+仍可能放行，不可用真實敏感資料測試。
 
 **舊版 Local harness copy-in**：先 clone 本儲存庫，在 checkout 根目錄執行下方指令，
 將 `your-project` 換成目標專案路徑。
