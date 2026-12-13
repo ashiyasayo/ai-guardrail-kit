@@ -1,8 +1,8 @@
-# Decomposition Gate — Antigravity CLI (`agy`)
+# Decomposition Gate — Antigravity CLI (`agy`)（測試版）
 
 在 Antigravity 完成任務拆解前，透過 `PreToolUse` hook 封鎖檔案寫入、具寫入意圖的終端命令及編排／執行工具，強制先寫入 `.antigravity/guardrail/plan/decomposition.md`（須含 `## 已知資訊`、`## 缺少的資訊` 與至少一個 `【假設】` 標記）。`SessionStart` 則依 `conversationId != rootConversationId` 分流注入主代理或子代理思考協定。
 
-> **執行環境與邊界**：已在 macOS `agy 1.5.29` 完成 Phase 0 實機契約驗證；Windows（`cmd /c`）尚未實機驗證。Antigravity 對 user／workspace `hooks.json` 採 fail-open 語意，因此本套件由 `./hooks/launch.sh` 攔截啟動與執行錯誤並回傳 `deny` + `exit 0`；**hook 執行逾時（timeout）仍屬平台級 fail-open**。
+> **測試版與邊界**：已在 macOS `agy 1.5.29` 完成 Phase 0 實機契約驗證；Windows（`cmd /c`）尚未實機驗證。Antigravity 對 user／workspace `hooks.json` 採 fail-open 語意，因此本套件由 `./hooks/launch.sh` 攔截啟動與執行錯誤並回傳 `deny` + `exit 0`；**hook 執行逾時（timeout）仍屬平台級 fail-open**。
 
 ## 安裝與切換
 

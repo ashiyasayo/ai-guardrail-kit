@@ -8,6 +8,55 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-13
+
+### Changed
+
+- 補齊 [README.md](README.md) 的 Antigravity CLI（`agy`）完整說明（含快速開始、scope 與原生
+  CLI 範例、四模式能力／生命週期／共同限制對照表及維護注意事項），並於
+  `README.md`、`CLI_REFERENCE.md`、`ARCHITECTURE.md`、`VERSIONING.md` 及四個
+  `antigravity/plugins/*/README.md` 統一將 Antigravity CLI 版標示為**測試版**。
+
+### Security
+
+- **AGK-005（Critical）修正 shell ANSI-C quoting（`$'...'`）解析落差**：`shared/core/readonly_bash_rules.py`
+  與 `shared/core/dangerous_command_rules.py` 先前未處理 bash／zsh `$'...'` 跳脫序列及 `# ...'`
+  註解單引號，可藉由 `ls $'\''; rm -rf / #'` 同時繞過唯讀白名單與紅線攔截。現已在
+  `_split_safe_pipeline` 拒絕 `$'`／`$"`／`$(`／`${` 展開，並在 `dangerous_command_rules.py`
+  加入 `_preprocess_shell_command()` 解碼 `$'...'`、忽略註解單引號並將換行視為命令分隔符。
+- **AGK-006（Critical）補齊 Antigravity 平台工具涵蓋與 `cwd` 政策切換防護**：
+  - `shared/antigravity/block_dangerous_commands.py` 與 `block_secrets.py` 現納入
+    `mcp_agy-fast_fast_apply_edits.verify`、`call_mcp_tool` 內層命令參數及 `run_workflow.Script`；
+  - `antigravity/plugins/decomposition-gate/hooks/decomposition_gate.py` 禁止挾帶 `verify`
+    自建 `.gate_disabled` 或跳過拆解檢查；
+  - `antigravity/plugins/{harness,integrated-harness}/hooks/plan_gate.py` 補齊 `verify`、
+    `call_mcp_tool`、`run_workflow` 檢查，並強制 `fast_run_checks` 一律以專案根目錄讀取
+    政策檔且限制 `cwd` 不得逸出專案。
+- **AGK-007（High）擴充 `shared/core/dangerous_command_rules.py` 等價語法覆蓋**：補齊換行命令
+  分隔、`VAR=1` 前置環境變數、修正 `command -p` 吞參數錯誤，以及 `git push -d/--delete`、
+  `eval`、`xargs`、`<<<` here-string、`<(...)` 程序替換、多段管線（含 `perl`/`ruby`/`node`/`php`）
+  與 `chmod 0777`／`a+rwx` 檢查。
+- **AGK-008（High）消除 `TAIWAN_ADDRESS_PATTERN` 指數級 ReDoS**：`shared/core/pii_patterns.py`
+  移除 `村|里` 後與 `[一-龥]` 重疊的無界重複，避免長重複字元觸發逾時（防範 Antigravity／Copilot
+  逾時 fail-open）。
+- **AGK-009（Medium）收緊 `shared/core/secret_rules.py` 佔位符豁免**：`YOUR_` 改為僅大寫豁免、
+  `${...}` 僅限純變數名稱，且不分 `is_shell` 一律檢查 POSIX 參數展開（`:-`/`-`/`:=`/`=`/`:+`/`+`）
+  的預設值。
+- **AGK-010（Medium）保護各平台護欄設定與 selector 目錄**：`light` 與 `harness` 模式下檔案工具
+  亦不得改寫 `.claude/settings*.json`／`.claude/hooks/`（Claude）、`.codex/guardrail/`
+  （Codex，含 `runtime.json`）與 `.antigravity/guardrail/`（除拆解檔外）／`~/.gemini/`
+  （Antigravity）。
+- **AGK-011（Low）修正 Codex `strict_command` 空白 allowlist 項目放行缺陷**：
+  `codex/plugins/integrated-harness/hooks/plan_gate.py` 拒絕空白或含環境變數指派的 allowlist 前綴。
+- **AGK-012（Low）強化 CI／Release workflow 與 Antigravity launcher**：`.github/workflows/ci.yml`
+  加上 `permissions: contents: read`，`ci.yml` 與 `release.yml` 的 `actions/checkout`／`setup-python`
+  皆釘選完整 40-hex commit SHA；`shared/antigravity/launch.sh` 拒絕路徑穿越腳本參數。
+- 更新受影響發佈版本：Claude plugin `sensitive-data-guard`（`0.2.3` → `0.2.4`）、`harness`
+  （`0.7.6` → `0.7.7`，含 copy-in）與 `integrated-harness`（`0.10.0` → `0.10.1`，含 copy-in）；
+  Antigravity plugin `decomposition-gate`／`sensitive-data-guard`／`harness`（`0.1.0` → `0.1.1`）與
+  `integrated-harness`（`0.1.1` → `0.1.2`）；並透過 `scripts/sync-all` 同步四平台與重建 Codex
+  runtime archives。
+
 ## [0.19.0] - 2026-12-12
 
 ### Added

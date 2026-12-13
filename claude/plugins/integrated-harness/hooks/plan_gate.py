@@ -305,6 +305,28 @@ def human_shell_quote(value: str) -> str:
     return shlex.quote(value)
 
 
+def _is_within(target_real: str, base_real: str) -> bool:
+    try:
+        return os.path.commonpath([base_real, target_real]) == base_real
+    except ValueError:
+        return False
+
+
+def _is_protected_claude_config(target_real: str, root: str) -> bool:
+    home = os.environ.get("HOME") or os.path.expanduser("~")
+    protected_files = {
+        os.path.realpath(exact_path(root, os.path.join(".claude", "settings.json"))),
+        os.path.realpath(exact_path(root, os.path.join(".claude", "settings.local.json"))),
+        os.path.realpath(os.path.join(home, ".claude", "settings.json")),
+        os.path.realpath(os.path.join(home, ".claude", "settings.local.json")),
+    }
+    protected_dirs = (
+        os.path.realpath(exact_path(root, os.path.join(".claude", "hooks"))),
+        os.path.realpath(os.path.join(home, ".claude", "hooks")),
+    )
+    return target_real in protected_files or any(_is_within(target_real, d) for d in protected_dirs)
+
+
 def target_in_scope(target: str, scopes: list[tuple[str, bool]]) -> bool:
     for allowed, is_directory in scopes:
         if not is_directory and target == allowed:
@@ -504,6 +526,8 @@ def check(data: dict) -> Optional[str]:
             return "核准旗標只能由人類操作。"
         if target in policies:
             return "編排政策檔只能由人類修改，模型不得變更核准模式或授權門檻。"
+        if _is_protected_claude_config(target, root):
+            return ".claude 設定檔與 hooks 只能由人類修改，模型不得透過檔案工具停用或竄改護欄。"
         if target == plan:
             return None
     elif tool in PRE_PLAN_SAFE_TOOLS:

@@ -36,8 +36,8 @@ SECRET_PATTERNS = (
 
 # 一律以 fullmatch 比對擷取出的憑證值本身，防止真實憑證附帶 EXAMPLE／PLACEHOLDER 後綴繞過（AGK-002）。
 PLACEHOLDER_PATTERN = re.compile(
-    r"(?i)(?:YOUR_[A-Z0-9_]*|CHANGE_?ME|PLACEHOLDER|EXAMPLE|REPLACE_ME"
-    r"|<[^<>]+>|\$\{(?:[^{}]|\{[^{}]*\})+\}|%\([^()]+\)s|\{\{[^{}]+\}\}|x{3,}|\*{3,})"
+    r"(?i)(?:(?-i:YOUR_[A-Z0-9_]+)|CHANGE_?ME|PLACEHOLDER|EXAMPLE|REPLACE_ME"
+    r"|<[^<>]+>|\$\{[A-Za-z_][A-Za-z0-9_]*\}|%\([^()]+\)s|\{\{[^{}]+\}\}|x{3,}|\*{3,})"
 )
 
 BASH_ENV_REFERENCE = re.compile(r"\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*})\Z")
@@ -45,7 +45,7 @@ BASH_ENV_REFERENCE = re.compile(r"\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z
 BASH_PARAMETER_FALLBACK_PATTERN = re.compile(
     r"(?i)\b(?:[A-Za-z0-9]+[_-])*(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token|"
     r"auth[_-]?token|client[_-]?secret|connection[_-]?string)(?:[_-][A-Za-z0-9]+)*\b"
-    r"\s*=\s*\"?\$\{[A-Za-z_][A-Za-z0-9_]*:[-=]((?:[^{}]|\{[^{}]*\})*)}"
+    r"\s*[:=]\s*['\"]?\$\{[A-Za-z_][A-Za-z0-9_]*:?[-=+]((?:[^{}]|\{[^{}]*\})*)\}['\"]?"
 )
 
 BASH_UNQUOTED_ASSIGNMENT_PATTERN = re.compile(
@@ -102,11 +102,11 @@ def find_secret_in_text(
 
     for line in content.splitlines():
         safe_fallback_spans: List[Tuple[int, int]] = []
-        if is_shell or check_shell_assignments:
-            for fallback in BASH_PARAMETER_FALLBACK_PATTERN.finditer(line):
-                if not safe_assignment_value(fallback.group(1)):
-                    return "一般憑證指派"
-                safe_fallback_spans.append(fallback.span())
+        for fallback in BASH_PARAMETER_FALLBACK_PATTERN.finditer(line):
+            fallback_val = fallback.group(1)
+            if fallback_val and not safe_assignment_value(fallback_val):
+                return "一般憑證指派"
+            safe_fallback_spans.append(fallback.span())
 
         for kind, pattern, value_group in SECRET_PATTERNS:
             for hit in pattern.finditer(line):

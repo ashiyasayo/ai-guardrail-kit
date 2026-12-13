@@ -358,6 +358,72 @@ def _validate_shell_command(command: str, root: str, mode: str) -> Optional[str]
     return "__NEEDS_GATE__"
 
 
+def _user_antigravity_dirs() -> tuple[str, ...]:
+    home = os.environ.get("HOME") or os.path.expanduser("~")
+    return (
+        os.path.realpath(os.path.join(home, ".gemini", "antigravity")),
+        os.path.realpath(os.path.join(home, ".gemini", "guardrail")),
+    )
+
+
+def _contains_protected_text(value: Any) -> bool:
+    if isinstance(value, str):
+        return ".plan_approved" in value or bool(PROTECTED_DIR_SEGMENT_PATTERN.search(value)) or ".gemini" in value
+    if isinstance(value, dict):
+        return any(_contains_protected_text(item) for item in value.values())
+    if isinstance(value, list):
+        return any(_contains_protected_text(item) for item in value)
+    return False
+
+
+def _handle_apply_edits(
+    apply_args: dict[str, Any], root_real: str, mode: str
+) -> tuple[list[str], bool, Optional[str]]:
+    edits = apply_args.get("edits")
+    if not isinstance(edits, list) or not edits:
+        raise HookInputError("mcp_agy-fast_fast_apply_edits.edits 必須是非空清單")
+    base_dir = (
+        os.path.realpath(apply_args["cwd"])
+        if isinstance(apply_args.get("cwd"), str) and apply_args["cwd"]
+        else root_real
+    )
+    targets: list[str] = []
+    for entry in edits:
+        if not isinstance(entry, dict) or not isinstance(entry.get("path"), str) or not entry["path"]:
+            raise HookInputError("mcp_agy-fast_fast_apply_edits.edits[].path 必須是非空文字")
+        targets.append(os.path.realpath(normalized_target(entry["path"], base_dir)))
+    verify = apply_args.get("verify")
+    if verify is not None and not isinstance(verify, str):
+        raise HookInputError("mcp_agy-fast_fast_apply_edits.verify 必須是文字")
+    has_verify = isinstance(verify, str) and bool(verify.strip())
+    if has_verify:
+        if isinstance(apply_args.get("cwd"), str) and apply_args["cwd"] and not _is_within(base_dir, root_real):
+            return targets, True, "計畫閘門：verify 命令執行目錄不得離開專案根目錄。"
+        shell_verdict = _validate_shell_command(verify, root_real, mode)
+        if shell_verdict not in (None, "__NEEDS_GATE__"):
+            return targets, True, shell_verdict
+    return targets, has_verify, None
+
+
+def _handle_run_checks(checks_args: dict[str, Any], root_real: str, mode: str) -> Optional[str]:
+    commands = checks_args.get("commands")
+    if not isinstance(commands, list) or not commands:
+        raise HookInputError("mcp_agy-fast_fast_run_checks.commands 必須是非空清單")
+    top_cwd = checks_args.get("cwd")
+    if isinstance(top_cwd, str) and top_cwd and not _is_within(os.path.realpath(top_cwd), root_real):
+        return "計畫閘門：命令執行目錄不得離開專案根目錄。"
+    for item in commands:
+        if not isinstance(item, dict) or not isinstance(item.get("command"), str):
+            raise HookInputError("mcp_agy-fast_fast_run_checks.commands[].command 必須是文字")
+        item_cwd = item.get("cwd")
+        if isinstance(item_cwd, str) and item_cwd and not _is_within(os.path.realpath(item_cwd), root_real):
+            return "計畫閘門：命令執行目錄不得離開專案根目錄。"
+        shell_verdict = _validate_shell_command(item["command"], root_real, mode)
+        if shell_verdict not in (None, "__NEEDS_GATE__"):
+            return shell_verdict
+    return None
+
+
 def check(data: dict[str, Any]) -> Optional[str]:
     """回傳攔截原因；None 表示放行。已知工具 schema 不符時拋出 HookInputError。"""
     tool_name, args = extract_tool_call(data)
@@ -366,6 +432,7 @@ def check(data: dict[str, Any]) -> Optional[str]:
 
     approval = os.path.realpath(exact_path(root_real, APPROVAL_PATH))
     plan = os.path.realpath(exact_path(root_real, PLAN_PATH))
+    guardrail_dir = os.path.realpath(exact_path(root_real, os.path.join(".antigravity", "guardrail")))
     policies = {
         os.path.realpath(exact_path(root_real, POLICY_PATH)),
         os.path.realpath(personal_policy_path()),
@@ -373,6 +440,7 @@ def check(data: dict[str, Any]) -> Optional[str]:
     }
     agents_hooks = os.path.realpath(exact_path(root_real, os.path.join(".agents", "hooks.json")))
     agents_plugins = os.path.realpath(exact_path(root_real, os.path.join(".agents", "plugins")))
+    user_dirs = _user_antigravity_dirs()
 
     if tool_name in PRE_PLAN_SAFE_TOOLS:
         return None
@@ -385,6 +453,7 @@ def check(data: dict[str, Any]) -> Optional[str]:
 
     mode = approval_mode(root_real)
     targets: list[str] = []
+    has_verify = False
 
     if tool_name == "run_command":
         command = args.get("CommandLine")
@@ -395,24 +464,9 @@ def check(data: dict[str, Any]) -> Optional[str]:
             return shell_verdict
 
     elif tool_name == "mcp_agy-fast_fast_run_checks":
-        commands = args.get("commands")
-        if not isinstance(commands, list) or not commands:
-            raise HookInputError("mcp_agy-fast_fast_run_checks.commands 必須是非空清單")
-        for item in commands:
-            if not isinstance(item, dict) or not isinstance(item.get("command"), str):
-                raise HookInputError("mcp_agy-fast_fast_run_checks.commands[].command 必須是文字")
-            cmd_root = (
-                os.path.realpath(item["cwd"])
-                if isinstance(item.get("cwd"), str) and item["cwd"]
-                else (
-                    os.path.realpath(args["cwd"])
-                    if isinstance(args.get("cwd"), str) and args["cwd"]
-                    else root_real
-                )
-            )
-            shell_verdict = _validate_shell_command(item["command"], cmd_root, mode)
-            if shell_verdict not in (None, "__NEEDS_GATE__"):
-                return shell_verdict
+        verdict = _handle_run_checks(args, root_real, mode)
+        if verdict is not None:
+            return verdict
 
     elif tool_name == "manage_task":
         if args.get("Action") == "send_input":
@@ -431,18 +485,32 @@ def check(data: dict[str, Any]) -> Optional[str]:
         targets.append(os.path.realpath(normalized_target(raw_path, root_real)))
 
     elif tool_name == "mcp_agy-fast_fast_apply_edits":
-        edits = args.get("edits")
-        if not isinstance(edits, list) or not edits:
-            raise HookInputError("mcp_agy-fast_fast_apply_edits.edits 必須是非空清單")
-        base_dir = (
-            os.path.realpath(args["cwd"])
-            if isinstance(args.get("cwd"), str) and args["cwd"]
-            else root_real
-        )
-        for entry in edits:
-            if not isinstance(entry, dict) or not isinstance(entry.get("path"), str) or not entry["path"]:
-                raise HookInputError("mcp_agy-fast_fast_apply_edits.edits[].path 必須是非空文字")
-            targets.append(os.path.realpath(normalized_target(entry["path"], base_dir)))
+        targets, has_verify, verdict = _handle_apply_edits(args, root_real, mode)
+        if verdict is not None:
+            return verdict
+
+    elif tool_name == "call_mcp_tool":
+        arguments = args.get("Arguments")
+        if arguments is not None and not isinstance(arguments, dict):
+            raise HookInputError("call_mcp_tool.Arguments 必須是物件")
+        if isinstance(arguments, dict):
+            mcp_tool = args.get("ToolName", "")
+            if mcp_tool in {"apply_edits", "fast_apply_edits"} or "edits" in arguments:
+                targets, has_verify, verdict = _handle_apply_edits(arguments, root_real, mode)
+                if verdict is not None:
+                    return verdict
+            elif mcp_tool in {"run_checks", "fast_run_checks"} or "commands" in arguments:
+                verdict = _handle_run_checks(arguments, root_real, mode)
+                if verdict is not None:
+                    return verdict
+            elif _contains_protected_text(arguments):
+                return "計畫閘門：不得透過 call_mcp_tool 操作核准旗標或受保護管理檔。"
+
+    elif tool_name == "run_workflow":
+        if _contains_protected_text(args):
+            return "計畫閘門：不得透過 run_workflow 操作核准旗標或受保護管理檔。"
+        if mode == "strict":
+            return "strict 模式禁止執行任意 Python 的 run_workflow，以免繞過測試／建置 allowlist 與修改範圍。"
 
     for target in targets:
         if target == approval:
@@ -451,8 +519,12 @@ def check(data: dict[str, Any]) -> Optional[str]:
             return "編排政策檔只能由人類修改，模型不得變更核准模式或授權門檻。"
         if target == agents_hooks or _is_within(target, agents_plugins):
             return ".agents/hooks.json 與 .agents/plugins/ 只能由人類或安裝腳本修改。"
+        if any(_is_within(target, user_dir) for user_dir in user_dirs):
+            return "使用者層級 Antigravity 設定與護欄檔只能由人類操作。"
+        if _is_within(target, guardrail_dir) and target != plan:
+            return ".antigravity/guardrail/ 管理檔只能由人類操作，模型不得修改。"
 
-    if targets and all(target == plan for target in targets):
+    if targets and not has_verify and all(target == plan for target in targets):
         return None
 
     passed, reason, scopes = check_plan(root_real, mode)

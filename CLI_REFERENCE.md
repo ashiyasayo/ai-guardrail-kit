@@ -432,9 +432,10 @@ scripts/sync-copilot-hook-copies --check    # 驗證無漂移
 新版 Copilot harness 尚未完成實機驗證；行為與限制見
 [`copilot/plugins/decomposition-gate/README.md`](copilot/plugins/decomposition-gate/README.md)。
 
-## Antigravity CLI (`agy`)
+## Antigravity CLI (`agy`)（測試版）
 
-Antigravity CLI 支援四種互斥模式（`decomposition-gate`、`sensitive-data-guard`、`harness`、
+Antigravity CLI 支援目前為**測試版**（macOS 已完成實機契約驗證，Windows 尚未實機驗證），
+提供四種互斥模式（`decomposition-gate`、`sensitive-data-guard`、`harness`、
 `integrated-harness`），專案範圍會安裝至 `<project>/.agents/plugins/<mode>/`，使用者範圍則透過
 `agy plugin` 管理。
 

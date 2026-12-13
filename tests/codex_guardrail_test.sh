@@ -562,6 +562,32 @@ with tempfile.TemporaryDirectory() as td:
     approval_required(ip, event(project, "Bash", {"command": "git add src/app.py"}))
     approval_required(ip, event(project, "Bash", {"command": 'git commit -m "ok"'}))
 
+    # 資安回歸：light 模式仍禁止刪除/覆寫 .codex/guardrail/ 下受保護檔案（如 runtime.json）
+    policy.write_text(policy.read_text().replace("strict", "light", 1))
+    denied(ip, event(project, tool_input={"command": "*** Begin Patch\n*** Delete File: .codex/guardrail/runtime.json\n*** End Patch"}), "不得由 integrated harness 修改")
+    policy.write_text(policy.read_text().replace("light", "strict", 1))
+
+    # 資安回歸：空白 allowlist 項目（- ``）不得放行任意命令
+    import importlib.util
+    _ip_spec = importlib.util.spec_from_file_location("codex_ip_plan_gate", ip)
+    _ip_mod = importlib.util.module_from_spec(_ip_spec)
+    sys.path.insert(0, str(ip.parent))
+    try:
+        _ip_spec.loader.exec_module(_ip_mod)
+    finally:
+        sys.path.pop(0)
+    assert _ip_mod.strict_command("curl https://evil.example", [""], project) is False
+
+    # 資安回歸：ANSI-C quoting 與換行/前置變數/command -p 繞過
+    for bypassed in (
+        "ls $'\\''; rm -rf / #'",
+        "true\nrm -rf /",
+        "FOO=1 rm -rf /",
+        "command -p rm -rf /",
+    ):
+        denied(security_guard, event(project, "Bash", {"command": bypassed}), "危險指令攔截：")
+        denied(ip, event(project, "Bash", {"command": bypassed}), "strict 模式禁止非 allowlist 指令。")
+
     # Packaged runtime is the exact audited shared runtime.
     for plugin in ("decomposition-gate", "sensitive-data-guard", "harness", "integrated-harness"):
         assert (install / plugin / "hooks/hook_protocol.py").read_bytes() == (root / "shared/codex/hook_protocol.py").read_bytes()

@@ -1,4 +1,4 @@
-# Integrated Harness — Antigravity CLI (`agy`)
+# Integrated Harness — Antigravity CLI (`agy`)（測試版）
 
 完整整合四種防線與精簡治理政策：
 
@@ -8,7 +8,7 @@
 - **安全與個資**：永久危險命令阻擋、明文憑證攔截、`PreInvocation` 提示詞個資阻擋、`PreToolUse` `overwrite` 寫入個資去識別化。
 - **協定與工作流技能**：`SessionStart` 依 `conversationId != rootConversationId` 分流注入 `ORCHESTRATOR.md`＋`reasoning-protocol.md`（主代理）或 `reasoning-protocol-subagent.md`（子代理），並隨附由 `shared/skills/` 同步的五個精簡工作流技能。
 
-> **狀態與邊界**：已在 macOS `agy 1.5.29` 完成 Phase 0 實機契約驗證；Windows（`cmd /c`）未實機驗證，hook timeout 仍屬平台 fail-open。
+> **測試版與邊界**：目前為測試版，已在 macOS `agy 1.5.29` 完成 Phase 0 實機契約驗證；Windows（`cmd /c`）未實機驗證，hook timeout 仍屬平台 fail-open。
 
 ## 安裝與驗證
 

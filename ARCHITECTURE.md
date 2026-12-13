@@ -241,7 +241,7 @@ Codex／Copilot 另建版號檔案，以免產生無平台讀取、無機制同�
   `sensitive-data-guard` 的 `UserPromptSubmit` 阻擋輸出形狀尚未實機驗證，該道防線在
   驗證前不可宣稱有效；`send_to_terminal` 未納入涵蓋範圍。決策與踩坑見 `.docs/vault/`。
 
-## Antigravity CLI (`agy`) 平台架構
+## Antigravity CLI (`agy`) 平台架構（測試版）
 
 第四平台支援全部四種互斥模式（`decomposition-gate`、`sensitive-data-guard`、`harness`、
 `integrated-harness`），位於 `antigravity/plugins/<mode>/`，共用來源集中於

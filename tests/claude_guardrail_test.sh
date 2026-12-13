@@ -700,10 +700,58 @@ with tempfile.TemporaryDirectory() as td:
     assert_denied(mcp_check("Skill", {"skill": listed}), "找不到拆解文件")
 
 for mode in ("harness", "integrated-harness"):
-    for name in ("block_dangerous_commands.py", "block_secrets.py"):
+    for name in ("block_dangerous_commands.py", "block_secrets.py", "plan_gate.py"):
         legacy = (root / mode / ".claude/hooks" / name).read_text()
         packaged = (root / "claude/plugins" / mode / "hooks" / name).read_text()
         assert legacy == packaged, (mode, name)
+
+# 資安回歸：light / harness 已核准狀態下仍不得寫入 .claude/settings*.json 與 .claude/hooks/
+with tempfile.TemporaryDirectory() as td:
+    project = Path(td) / "project"
+    (project / ".claude/plan").mkdir(parents=True)
+    (project / ".claude/plan/decomposition.md").write_text("## 已知資訊\n## 缺少的資訊\n【假設】ok\n")
+    (project / ".claude/orchestration-policy.md").write_text("- Approval Mode: light\n")
+    (project / ".claude/.plan_approved").touch()
+    for target in (".claude/settings.json", ".claude/settings.local.json", ".claude/hooks/guard.py"):
+        assert_denied(
+            assert_pair(
+                integrated_legacy / "plan_gate.py",
+                integrated_packaged / "plan_gate.py",
+                event(project, tool_input={"file_path": target, "content": "{}"}),
+                project,
+            ),
+            ".claude 設定檔與 hooks 只能由人類修改",
+        )
+        assert_denied(
+            assert_pair(
+                root / "harness/.claude/hooks/plan_gate.py",
+                root / "claude/plugins/harness/hooks/plan_gate.py",
+                event(project, tool_input={"file_path": target, "content": "{}"}),
+                project,
+            ),
+            ".claude 設定檔與 hooks 只能由人類修改",
+        )
+    # ANSI-C quoting 解析落差同時在 plan_gate（strict）與 block_dangerous_commands 攔截
+    (project / ".claude/orchestration-policy.md").write_text("- Approval Mode: strict\n")
+    ansic = "ls $'\\''; rm -rf / #'"
+    assert_denied(
+        assert_pair(
+            integrated_legacy / "plan_gate.py",
+            integrated_packaged / "plan_gate.py",
+            event(project, tool="Bash", tool_input={"command": ansic}),
+            project,
+        ),
+        "strict 模式禁止一般 Bash",
+    )
+    assert_denied(
+        assert_pair(
+            integrated_legacy / "block_dangerous_commands.py",
+            integrated_packaged / "block_dangerous_commands.py",
+            event(project, tool="Bash", tool_input={"command": ansic}),
+            project,
+        ),
+        "危險指令攔截",
+    )
 
 print("PASS: packaged Claude guardrails match legacy behavior")
 PY

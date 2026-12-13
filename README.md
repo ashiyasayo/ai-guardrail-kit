@@ -3,16 +3,16 @@
 替 AI 協作開發加上工具關卡：先完成任務拆解、檢查敏感資料，或在寫入前取得人類核准。
 你可以依需求選擇其中一種模式，不必一次採用全部流程。
 
-支援 Claude Code、Codex、Antigravity CLI（`agy`），以及實驗性的 GitHub Copilot（VS Code）。**同一平台、同一專案只啟用一種模式**；
+支援 Claude Code、Codex、測試版的 Antigravity CLI（`agy`），以及實驗性的 GitHub Copilot（VS Code）。**同一平台、同一專案只啟用一種模式**；
 `integrated-harness` 已整合其他模式的能力，不需疊加安裝。各平台的核准與生命週期不同，不能混用安裝步驟。
 
 ## 從這裡開始
 
 1. 先看下方的模式表，選擇需要的防護。
-2. 依平台安裝：[Codex](#codex)、[Claude Code](#claude-code)、[Antigravity CLI](#antigravity-cli-agy)、[GitHub Copilot](#github-copilot-vs-code實驗性preview)。
+2. 依平台安裝：[Codex](#codex)、[Claude Code](#claude-code)、[Antigravity CLI（測試版）](#antigravity-cli-agy測試版)、[GitHub Copilot](#github-copilot-vs-code實驗性preview)。
 3. 安裝後完成模式設定、驗證與重新開啟對話；**已安裝不代表已啟用**。
 
-常用說明：[移除](#移除-plugin) · [完整功能對照](#claude-codecodex-完整功能對照) ·
+常用說明：[移除](#移除-plugin) · [完整功能對照](#claude-codecodexantigravity-完整功能對照) ·
 [CLI 指令](CLI_REFERENCE.md) · [架構](ARCHITECTURE.md) · [版本紀錄](CHANGELOG.md)。
 
 ## 四種模式總覽
@@ -28,7 +28,7 @@
 | --- | --- | --- |
 | Claude Code | 四種皆支援 | marketplace；其中三種另有 copy-in |
 | Codex | 四種皆支援 | 安裝一個 Loader，再選擇模式 |
-| Antigravity CLI (`agy`) | 四種皆支援 | 原生 plugin＋selector（project／user） |
+| Antigravity CLI (`agy`)（測試版） | 四種皆支援 | 原生 plugin＋selector（project／user） |
 | GitHub Copilot（Preview） | decomposition-gate、sensitive-data-guard | copy-in |
 
 Copilot 的 Windows 接線僅有 2026 年舊環境的實機紀錄；Windows `launch.ps1`
@@ -40,9 +40,11 @@ harness 仍有契約相容性風險，且 VS Code 端對端與 macOS／Linux 均
 - 你要使用的平台：Claude Code CLI、Codex、Antigravity CLI（`agy`），或支援 Agent hooks 的 VS Code／GitHub Copilot。
 - Python 3.9+（四種模式統一版本需求）——**唯一**執行期依賴，僅需直譯器本身，
   hooks 只用標準函式庫，不需 `pip install` 任何套件。Claude Code 與 Codex 的管理腳本
-  及 hook 入口皆依序探測 `python3`、`python`、`py -3`（需 Python 3.9+）；若有自訂路徑或
-  需固定直譯器，設定 `AI_GUARDRAIL_PYTHON` 即可（指定後不靜默回退，不可用時直接失敗）。
-  已安裝 loader 在 runtime 不可用時則會直接失敗（fail closed，不會誤放行）。
+  及 hook 入口皆依序探測 `python3`、`python`、`py -3`（需 Python 3.9+）；Antigravity CLI 的
+  模式管理腳本亦依序探測 `python3`、`python`、`py -3`，`hooks/launch.sh` 則依序探測
+  `python3`、`python`。若有自訂路徑或需固定直譯器，設定 `AI_GUARDRAIL_PYTHON` 即可
+  （指定後不靜默回退，不可用時直接失敗）。已安裝 loader 在 runtime 不可用時則會直接失敗
+  （fail closed，不會誤放行）。
 - 使用本機 checkout 或 Git 操作時需安裝 git；以下 Bash 範例需在 Bash 執行，Windows 可選 PowerShell 專用範例。
 
 ## 快速開始
@@ -204,20 +206,20 @@ chmod +x your-project/.claude/hooks/*.py
 
 詳細設定與核准流程請見各目錄的 `README.md`。
 
-### Antigravity CLI (`agy`)
+### Antigravity CLI (`agy`)（測試版）
 
-Antigravity CLI 支援全部四種互斥模式（`antigravity/plugins/<mode>/`）。專案產物（拆解檔、
+Antigravity CLI 支援（測試版）涵蓋全部四種互斥模式（`antigravity/plugins/<mode>/`）。專案產物（拆解檔、
 核准紀錄與專案政策）統一存放於 `.antigravity/guardrail/`，個人政策 fallback 位於
 `~/.gemini/guardrail/orchestration-policy.md`。
 
-> **環境與已知邊界**：macOS（`agy 1.5.29`）已完成 Phase 0 實機契約驗證；Windows（`cmd /c`）
+> **測試版與已知邊界**：macOS（`agy 1.5.29`）已完成 Phase 0 實機契約驗證；Windows（`cmd /c`）
 > 尚未實機驗證。Antigravity 對 user／workspace `hooks.json` 採 fail-open，本套件透過
 > `./hooks/launch.sh` 將錯誤與直譯器缺失轉為 `PreToolUse` `deny`（`exit 0`），但 **hook timeout
 > 仍屬宿主級 fail-open**。
 
 先 clone 本儲存庫，於 checkout 根目錄依需求擇一安裝（以 `integrated-harness` 為例）：
 
-**專案範圍**（安裝到目標專案 `<your-project>/.agents/plugins/<mode>/`，保留既有的非受管 plugin）：
+**專案範圍**（安裝到目標專案 `<your-project>/.agents/plugins/<mode>/`，保留既有的非受管 plugin 與 Codex `.agents/plugins/marketplace.json`）：
 
 ```bash
 ./scripts/select-antigravity-mode integrated-harness --scope project /path/to/your-project
@@ -231,7 +233,25 @@ Antigravity CLI 支援全部四種互斥模式（`antigravity/plugins/<mode>/`�
 ./scripts/verify-antigravity-mode integrated-harness --scope user
 ```
 
-安裝、切換或移除後，請啟動新的 `agy` 對話才會生效。完整行為與工具涵蓋範圍見各模式 README：
+| scope | 安裝位置與結構 | 備註 |
+| --- | --- | --- |
+| `project` | `<your-project>/.agents/plugins/<mode>/` | 附帶 `.ai-guardrail-managed` 標記；切換模式會自動移除同 scope 舊受管模式，並保留非受管 plugin |
+| `user` | 本機 Antigravity 全域 plugin 設定 | 透過 `agy plugin install`／`uninstall`／`enable` 管理，適用所有未另行覆蓋的專案 |
+
+也可直接使用原生 `agy` CLI 驗證或安裝單一模式目錄（注意：直接以 `agy plugin install` 安裝會繞過本專案 selector 的互斥檢查與失敗回滾）：
+
+```bash
+agy plugin validate antigravity/plugins/integrated-harness --strict --json
+agy plugin install "$(pwd)/antigravity/plugins/integrated-harness"
+```
+
+#### Antigravity 專案產物與核准速覽
+
+- **拆解文件**：`.antigravity/guardrail/plan/decomposition.md`（`decomposition-gate` 與 `integrated-harness` 使用；`decomposition-gate` 緊急停用逃生口為人類在終端機建立的 `.antigravity/guardrail/plan/.gate_disabled`）。
+- **人工核准旗標**：`.antigravity/guardrail/.plan_approved`（60 分鐘有效）。`harness` 由人類在終端機執行閘門提示的 `mkdir -p ... && touch ...`；`integrated-harness` 的 `strict` 模式則執行閘門顯示的 `python3 <approve_plan.py> --project-dir "<專案根目錄>"` 綁定拆解文件 SHA-256。
+- **政策與工作流技能**：`integrated-harness` 讀取 `.antigravity/guardrail/orchestration-policy.md` → `~/.gemini/guardrail/orchestration-policy.md` → plugin 內附範本（預設 `strict`），並隨附由 `shared/skills/` 同步的五個工作流技能。
+
+安裝、切換或移除後，請啟動新的 `agy` 對話才會生效。完整指令見 [`CLI_REFERENCE.md`](CLI_REFERENCE.md#antigravity-cli-agy測試版)，各模式行為與工具涵蓋範圍見：
 [`decomposition-gate`](antigravity/plugins/decomposition-gate/README.md)、
 [`sensitive-data-guard`](antigravity/plugins/sensitive-data-guard/README.md)、
 [`harness`](antigravity/plugins/harness/README.md)、
@@ -317,11 +337,12 @@ Code session，接著可以繼續對話。命令會在目前工作目錄執行�
 [`VERSIONING.md`](VERSIONING.md)，重點如下：
 
 - 目前為 `0.x`（Preview），不承諾相容性：Copilot 依賴的 VS Code Agent hooks 仍是
-  Preview，且 macOS／Linux 路徑未實機驗證；Antigravity CLI 的 Windows 路徑亦未實機驗證。
+  Preview，且 macOS／Linux 路徑未實機驗證；Antigravity CLI 目前為**測試版**（macOS 已完成
+  實機契約驗證，Windows 路徑未實機驗證）。
 - **Claude 與 Antigravity 的 plugin 有版號欄位**（`.claude-plugin/plugin.json` 與
   `antigravity/plugins/<mode>/plugin.json`），代表該模式自身的行為版本，**不等於**
   repo 版本；Codex 與 Copilot 的 plugin 格式沒有版號欄位，一律以 repo tag 指稱版本。
-- 釘版本：Codex marketplace 可指定發布 tag；選擇 runtime 時則必須使用 Release 提供的完整 commit SHA。Claude／Copilot 可 clone 指定 tag 後 copy-in。
+- 釘版本：Codex marketplace 可指定發布 tag；選擇 runtime 時則必須使用 Release 提供的完整 commit SHA。Claude／Copilot／Antigravity CLI 可 clone 指定 tag 後再以 copy-in 或 `select-antigravity-mode` 安裝。
 
 ## 移除 Plugin
 
@@ -371,7 +392,7 @@ guardrail_bin="${CODEX_HOME:-$HOME/.codex}/guardrail/bin"
 請見 [Codex 完整解除安裝指南](docs/codex-marketplace.md#complete-uninstall)。
 不要手動刪除 `selector-index.json` 或 `hooks.json` 來繞過引用檢查。
 
-### Antigravity CLI (`agy`)
+### Antigravity CLI (`agy`)（測試版）
 
 依安裝時使用的 scope 移除受管模式，並開新 `agy` 對話：
 
@@ -397,107 +418,106 @@ plugin README 移除對應 `.github/hooks/` 檔案。若 `.github/hooks` 已沒�
 hook，才可選擇在 VS Code 設定移除 `chat.hookFilesLocations[".github/hooks"]` 或停用
 `chat.useCustomAgentHooks`，然後 Reload Window 並以 `/hooks` 確認不再載入。
 
-## Claude Code／Codex 完整功能對照
+## Claude Code／Codex／Antigravity 完整功能對照
 
 下表以目前儲存庫中的實作為準。`—` 表示該模式不提供該能力；「平台原生差異」
-不代表缺陷，而是兩邊 hook 輸入格式、寫入工具及核准流程不同。四種模式在同一平台內
+不代表缺陷，而是各平台 hook 輸入格式、寫入工具及核准流程不同。四種模式在同一平台內
 必須互斥、擇一啟用。
 
-縮寫：`DG`＝`decomposition-gate`、`SDG`＝`sensitive-data-guard`、`H`＝`harness`、`IH`＝`integrated-harness`。
+縮寫：`DG`＝`decomposition-gate`、`SDG`＝`sensitive-data-guard`、`H`＝`harness`、`IH`＝`integrated-harness`、`AGY`＝Antigravity CLI（`agy`，測試版）。
 
 `sensitive-data-guard` 是第四種獨立安裝模式：阻擋明文密碼、API Key、Token、憑證及
 提示中的疑似個資，並將受支援寫入內容中的個資去識別化；刻意不包含危險命令、拆解、
-人工核准與編排。Claude 與 Codex 均以 marketplace selector 安裝此模式。
+人工核准與編排。Claude、Codex 與 Antigravity 均以 selector 支援獨立安裝此模式。
 
-| `sensitive-data-guard` 功能 | Claude | Codex |
-| --- | --- | --- |
-| 明文秘密／憑證阻擋 | `Write`／`Edit`／`MultiEdit`／`NotebookEdit`／`Bash`／`PowerShell` | `exec_command`／`apply_patch` |
-| 提示文字個資阻擋 | `UserPromptSubmit` | `UserPromptSubmit` |
-| 寫入內容個資去識別化 | 四種寫入工具的文字欄位 | `apply_patch` 的受支援文字欄位 |
-| 個資種類 | 身分證、手機、Email、地址、信用卡、學號、護照 | 同 Claude |
-| 不包含 | 危險命令、拆解、人工核准、編排 | 同 Claude |
+| `sensitive-data-guard` 功能 | Claude | Codex | Antigravity (`agy`，測試版) |
+| --- | --- | --- | --- |
+| 明文秘密／憑證阻擋 | `Write`／`Edit`／`MultiEdit`／`NotebookEdit`／`Bash`／`PowerShell` | `exec_command`／`apply_patch` | `write_file`／`edit_file`／`run_command`／`manage_task(send_input)`／`run_workflow`／`mcp_agy-fast_*`（含 `apply_edits.verify`）／`call_mcp_tool` |
+| 提示文字個資阻擋 | `UserPromptSubmit` | `UserPromptSubmit` | `PreInvocation`（`invocationNum == 0` 檢查 `lastUserInput`，`terminationBehavior: "terminate"`） |
+| 寫入內容個資去識別化 | 四種寫入工具的文字欄位 | `apply_patch` 的受支援文字欄位 | `write_file`／`edit_file`／`mcp_agy-fast_fast_apply_edits`（透過 `PreToolUse` `overwrite`） |
+| 個資種類 | 身分證、手機、Email、地址、信用卡、學號、護照 | 同 Claude | 同 Claude（四平台共用 `shared/core/pii_patterns.py`） |
+| 不包含 | 危險命令、拆解、人工核准、編排 | 同 Claude | 同 Claude |
 
-上表兩支個資 hook 的**攔截時機不同**：`UserPromptSubmit` 在使用者提示**進入模型
+上表兩支個資 hook 的**攔截時機不同**：Claude／Codex 的 `UserPromptSubmit`（及 Antigravity 的 `PreInvocation`）在使用者提示**進入模型
 處理前**攔截，命中即整段阻擋，個資不會進入模型上下文；`PreToolUse` 則是在**模型
-已生成寫入內容之後**、實際執行寫入前才攔截並遮罩改寫。這也說明了為何寫入內容仍可能
+已生成寫入內容之後**、實際執行寫入前才攔截並遮罩改寫（Claude／Codex 使用 `updatedInput`，Antigravity 使用 `overwrite`）。這也說明了為何寫入內容仍可能
 含個資：個資可能經由更早輪次的對話、檔案讀取或工具回傳結果進入模型的處理過程，而非
-僅來自當次提示，因此當次 `UserPromptSubmit` 檢查不到，需靠寫入端的第二層防線補上。
+僅來自當次提示，因此當次送模前檢查不到，需靠寫入端的第二層防線補上。
 
 下方大表只比較 `decomposition-gate`、`harness` 與 `integrated-harness`；
 SDG 的完整能力已獨立列於上表。
 
 ### 各模式執行期能力
 
-| 功能 | Claude DG | Claude H | Claude IH | Codex DG | Codex H | Codex IH |
-| --- | --- | --- | --- | --- | --- | --- |
-| 主要定位 | 先拆解再寫入 | 人工核准＋安全防線 | 拆解、政策、核准、安全與編排 | 先拆解再寫入 | 終端機一次性核准＋安全防線 | 拆解、政策、一次性核准、安全與編排 |
-| `PreToolUse` 確定性關卡 | 有 | 有 | 有 | 有 | 有 | 有 |
-| 拆解文件 | `.claude/plan/decomposition.md` | — | `.claude/plan/decomposition.md` | `.codex/guardrail/plan/decomposition.md` | — | `.codex/guardrail/plan/decomposition.md` |
-| 拆解必要標記 | `已知資訊`、`缺少的資訊`、至少一個 `【假設】` | — | 同 DG | 同 Claude DG | — | 同 DG，另需允許修改範圍 |
-| 未完成拆解時封鎖寫入 | 有 | — | 有 | 有 | — | 有 |
-| 唯讀操作可在關卡前執行 | 有 | 有 | 有 | 有 | 有 | 由註冊 hook 與 Codex 原生唯讀流程處理 |
-| 緊急停用拆解關卡 | 人類建立 `.claude/plan/.gate_disabled` | — | — | 人類建立 `.codex/guardrail/plan/.gate_disabled` | — | — |
-| 防止模型自建／修改逃生口 | 有，檔案工具與 Bash 都攔截 | — | — | 有，`apply_patch` 與 `exec_command` 都攔截 | — | — |
-| 人類核准方式 | — | 人類建立 `.claude/.plan_approved` | `strict` 下執行 `approve_plan.py` | — | 人類終端機建立短效操作憑證 | `strict` 使用短效操作憑證 |
-| 核准有效範圍 | — | 旗標建立後 60 分鐘 | 綁定拆解文件 SHA-256，60 分鐘 | — | 10 分鐘內一次匹配操作 | 10 分鐘內一次操作；綁定計畫／政策 SHA-256 |
-| 防止模型自我核准 | — | 有，禁止工具操作核准旗標 | 有，禁止修改核准紀錄與政策 | — | 受保護的 CODEX_HOME 核准庫與平台沙箱 | 受保護的 CODEX_HOME 核准庫與平台沙箱 |
-| 政策模式 | — | — | `strict`／`standard`／`light` | — | — | `strict`／`standard`／`light` |
-| 專案政策檔 | — | — | `.claude/orchestration-policy.md` | — | — | `.codex/guardrail/orchestration-policy.md` |
-| 個人政策 fallback | — | — | `~/.claude/orchestration-policy.md` | — | — | `~/.codex/guardrail/orchestration-policy.md` |
-| 無政策或政策無效 | — | — | fail closed 為 `strict` | — | — | fail closed 為 `strict`，空 Bash allowlist |
-| 允許修改範圍 | — | — | `strict`／`standard` 強制；`light` 不解析、不強制 | — | — | `strict`／`standard` 強制；`light` 不解析、不強制 |
-| `strict` Bash allowlist | — | — | 有；不在清單的一般 Bash 直接拒絕 | — | — | 有；符合清單後仍須終端機核准 |
-| `strict` git 專屬規則 | — | — | allowlist 列入 `git add`／`git commit` 時：`git add` 只接受允許修改範圍內的相對路徑（含範圍內 `.claude/` 底下的檔案），不得帶選項；`git commit` 只接受 `-m`／`--message` | — | — | 無；每個指令都須以完整指令 SHA-256 的終端機收據核准 |
-| `standard` 行為 | — | — | 拆解＋範圍，免人工核准 | — | — | 拆解＋範圍，免人工核准 |
-| `light` 行為 | — | — | 只要求基本拆解；免範圍與人工核准 | — | — | 只要求基本拆解；免範圍與人工核准 |
-| 子代理委派（`Agent`／`Task` 等非 Bash、非檔案寫入類工具） | — | — | `plan_gate.py` 依 `tool_name` 攔截，不區分呼叫來源（含 slash command 間接觸發）：不在 `PRE_PLAN_SAFE_TOOLS` 白名單者，`strict` 需拆解文件＋60 分鐘內人工核准才放行；`standard`／`light` 只需拆解文件存在即可放行。例外：`Skill` 載入本套件隨附的五個工作流技能（固定名單，不帶前綴或 `integrated-harness:` 前綴）可在拆解前放行，其他技能不適用；不帶前綴的同名技能若來自其他來源也會被放行，載入後的寫入與派工仍受閘門管制 | — | — | 同一機制是否涵蓋 Codex 端子代理／委派工具尚未查證，暫缺 |
-| Claude `PowerShell` 工具 | 一律視為寫入，須先完成拆解；不得提及 `.gate_disabled` | 一律拒絕（含已核准、排程任務），改用 Bash 工具 | 同 H | — | — | — |
-| 永久危險命令阻擋 | — | 有 | 有 | — | 有 | 有 |
-| 危險命令涵蓋 | — | 毀滅性刪除、force push、下載即執行、`find -exec`、命令替換等 | 同 H | — | 與 Claude 對齊的 token 化判定＋regex fallback | 同 H |
-| 明文秘密／憑證阻擋 | — | 有 | 有 | — | 有 | 有 |
-| 秘密判定特殊處理 | — | 區分環境變數引用與硬編碼值 | 同 H | — | 另支援 Bash `${VAR:-fallback}` 與未加引號指派 | 同 H |
-| 提示文字個資阻擋 | — | 有，`UserPromptSubmit` 命中即整段阻擋 | 有 | — | 有，`UserPromptSubmit` 命中即整段阻擋 | 有 |
-| 寫入內容個資去識別化 | — | `Write`／`Edit`／`MultiEdit`／`NotebookEdit` 的文字欄位 | 同 H | — | `apply_patch` 等 hook 輸入中的受支援文字欄位 | 同 H |
-| 個資種類 | — | 身分證、手機、Email、地址、信用卡、學號、護照 | 同 H | — | 同 Claude H | 同 H |
-| 信用卡二次驗證 | — | 13–19 碼候選值通過 Luhn 才命中 | 同 H | — | 同 Claude H | 同 H |
-| 學號／護照判定 | — | 需鄰近標籤文字，降低裸編號誤判 | 同 H | — | 同 Claude H | 同 H |
-| `SessionStart` 協定提醒 | — | — | 有，注入基本提醒與可讀取的推理協定 | — | — | 有，自動建立最小拆解草稿、注入基本提醒並在可用時讀取推理協定 |
-| 深廣思考／工作流程指引 | 推理協定文件 | 無；歷史提示稿已淘汰 | 推理協定＋精簡治理政策 | plugin skill | plugin skill | plugin skill＋thread 開場提醒 |
-| 治理政策 | — | — | 有：授權、外部副作用、驗收、成本與失敗揭露 | — | — | 有：以 Codex skill 與政策呈現 |
-| 異常 hook 輸入 | 保守拒絕寫入 | 關卡採 fail closed | 關卡採 fail closed | 結構驗證失敗即 deny | 結構驗證失敗即 deny | 結構驗證失敗即 deny |
+| 功能 | Claude DG | Claude H | Claude IH | Codex DG | Codex H | Codex IH | AGY DG | AGY H | AGY IH |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 主要定位 | 先拆解再寫入 | 人工核准＋安全防線 | 拆解、政策、核准、安全與編排 | 先拆解再寫入 | 終端機一次性核准＋安全防線 | 拆解、政策、一次性核准、安全與編排 | 先拆解再寫入 | 人類終端機核准＋安全防線 | 拆解、政策、核准、安全與編排 |
+| `PreToolUse` 確定性關卡 | 有 | 有 | 有 | 有 | 有 | 有 | 有 | 有 | 有 |
+| 拆解文件 | `.claude/plan/decomposition.md` | — | `.claude/plan/decomposition.md` | `.codex/guardrail/plan/decomposition.md` | — | `.codex/guardrail/plan/decomposition.md` | `.antigravity/guardrail/plan/decomposition.md` | — | `.antigravity/guardrail/plan/decomposition.md` |
+| 拆解必要標記 | `已知資訊`、`缺少的資訊`、至少一個 `【假設】` | — | 同 DG | 同 Claude DG | — | 同 DG，另需允許修改範圍 | 同 Claude DG | — | 同 DG，另需允許修改範圍 |
+| 未完成拆解時封鎖寫入 | 有 | — | 有 | 有 | — | 有 | 有 | — | 有 |
+| 唯讀操作可在關卡前執行 | 有 | 有 | 有 | 有 | 有 | 由註冊 hook 與 Codex 原生唯讀流程處理 | 有（唯讀查詢／無寫入意圖 `run_command`） | 有（`PRE_PLAN_SAFE_TOOLS`＋唯讀查詢＋`is_read_only_bash`） | 同 AGY H |
+| 緊急停用拆解關卡 | 人類建立 `.claude/plan/.gate_disabled` | — | — | 人類建立 `.codex/guardrail/plan/.gate_disabled` | — | — | 人類建立 `.antigravity/guardrail/plan/.gate_disabled` | — | — |
+| 防止模型自建／修改逃生口 | 有，檔案工具與 Bash 都攔截 | — | — | 有，`apply_patch` 與 `exec_command` 都攔截 | — | — | 有，檔案工具、`run_command` 與 MCP 工具都攔截 | — | — |
+| 人類核准方式 | — | 人類建立 `.claude/.plan_approved` | `strict` 下執行 `approve_plan.py` | — | 人類終端機建立短效操作憑證 | `strict` 使用短效操作憑證 | — | 人類終端機建立 `.antigravity/guardrail/.plan_approved` | `strict` 下執行 `approve_plan.py` |
+| 核准有效範圍 | — | 旗標建立後 60 分鐘 | 綁定拆解文件 SHA-256，60 分鐘 | — | 10 分鐘內一次匹配操作 | 10 分鐘內一次操作；綁定計畫／政策 SHA-256 | — | 旗標建立後 60 分鐘 | 綁定拆解文件 SHA-256，60 分鐘 |
+| 防止模型自我核准 | — | 有，禁止工具操作核准旗標、設定與 hooks | 有，禁止修改核准紀錄、政策、設定與 hooks | — | 受保護的 CODEX_HOME 核准庫與平台沙箱 | 受保護核准庫與 `.codex/guardrail/` 管理檔保護 | — | 有，禁止修改 `.antigravity/guardrail/`、`.agents/` 與 `~/.gemini/` | 同 AGY H（僅拆解檔可單獨修訂） |
+| 政策模式 | — | — | `strict`／`standard`／`light` | — | — | `strict`／`standard`／`light` | — | — | `strict`／`standard`／`light` |
+| 專案政策檔 | — | — | `.claude/orchestration-policy.md` | — | — | `.codex/guardrail/orchestration-policy.md` | — | — | `.antigravity/guardrail/orchestration-policy.md` |
+| 個人政策 fallback | — | — | `~/.claude/orchestration-policy.md` | — | — | `~/.codex/guardrail/orchestration-policy.md` | — | — | `~/.gemini/guardrail/orchestration-policy.md` |
+| 無政策或政策無效 | — | — | fail closed 為 `strict` | — | — | fail closed 為 `strict`，空 Bash allowlist | — | — | 唯讀改用內附範本或 fail closed 為 `strict` |
+| 允許修改範圍 | — | — | `strict`／`standard` 強制；`light` 不解析、不強制 | — | — | `strict`／`standard` 強制；`light` 不解析、不強制 | — | — | `strict`／`standard` 強制；`light` 不解析、不強制 |
+| `strict` Bash allowlist | — | — | 有；不在清單的一般 Bash 直接拒絕 | — | — | 有；符合清單後仍須終端機核准 | — | — | 有；涵蓋 `run_command`、`fast_run_checks`、`apply_edits.verify` 與 `call_mcp_tool`，另禁 `run_workflow` 與 `manage_task(send_input)` |
+| `strict` git 專屬規則 | — | — | allowlist 列入 `git add`／`git commit` 時：`git add` 只接受允許修改範圍內的相對路徑（含範圍內 `.claude/` 底下的檔案），不得帶選項；`git commit` 只接受 `-m`／`--message` | — | — | 無；每個指令都須以完整指令 SHA-256 的終端機收據核准 | — | — | 同 Claude IH（`git add` 只接受範圍內相對路徑且不得帶選項；`git commit` 只接受 `-m`／`--message`） |
+| `standard` 行為 | — | — | 拆解＋範圍，免人工核准 | — | — | 拆解＋範圍，免人工核准 | — | — | 拆解＋範圍，免人工核准 |
+| `light` 行為 | — | — | 只要求基本拆解；免範圍與人工核准 | — | — | 只要求基本拆解；免範圍與人工核准 | — | — | 只要求基本拆解；免範圍與人工核准 |
+| 子代理委派（`Agent`／`Task` 等非 Bash、非檔案寫入類工具） | — | — | `plan_gate.py` 依 `tool_name` 攔截，不區分呼叫來源（含 slash command 間接觸發）：不在 `PRE_PLAN_SAFE_TOOLS` 白名單者，`strict` 需拆解文件＋60 分鐘內人工核准才放行；`standard`／`light` 只需拆解文件存在即可放行。例外：`Skill` 載入本套件隨附的五個工作流技能（固定名單，不帶前綴或 `integrated-harness:` 前綴）可在拆解前放行，其他技能不適用；不帶前綴的同名技能若來自其他來源也會被放行，載入後的寫入與派工仍受閘門管制 | — | — | 同一機制是否涵蓋 Codex 端子代理／委派工具尚未查證，暫缺 | — | `PRE_PLAN_SAFE_TOOLS` 僅放行唯讀查詢、`swarm(status/models)`、`manage_task(list/status)` 與 `manage_subagents(list)`；`invoke_subagent`、`run_workflow`、`swarm(add/kill/model/title)` 等須有效核准 | 同 AGY H；依 `strict`／`standard`／`light` 受拆解與核准管制 |
+| Claude `PowerShell` 工具 | 一律視為寫入，須先完成拆解；不得提及 `.gate_disabled` | 一律拒絕（含已核准、排程任務），改用 Bash 工具 | 同 H | — | — | — | — | — | — |
+| 永久危險命令阻擋 | — | 有 | 有 | — | 有 | 有 | — | 有 | 有 |
+| 危險命令涵蓋 | — | 毀滅性刪除、force push、下載即執行、`find -exec`、命令替換等 | 同 H | — | 與 Claude 對齊的 token 化判定＋regex fallback | 同 H | — | 共用 `shared/core/dangerous_command_rules.py`，涵蓋 `run_command`、`manage_task(send_input)`、`fast_run_checks`、`apply_edits.verify`、`call_mcp_tool` 與 `run_workflow` | 同 AGY H |
+| 明文秘密／憑證阻擋 | — | 有 | 有 | — | 有 | 有 | — | 有 | 有 |
+| 秘密判定特殊處理 | — | 區分環境變數引用與硬編碼值 | 同 H | — | 另支援 Bash `${VAR:-fallback}` 與未加引號指派 | 同 H | — | 共用 `shared/core/secret_rules.py`，區分環境變數參照與 `${VAR:-fallback}` | 同 AGY H |
+| 提示文字個資阻擋 | — | 有，`UserPromptSubmit` 命中即整段阻擋 | 有 | — | 有，`UserPromptSubmit` 命中即整段阻擋 | 有 | — | 有，`PreInvocation`（`invocationNum == 0`）命中即以 `terminate` 中止 | 有 |
+| 寫入內容個資去識別化 | — | `Write`／`Edit`／`MultiEdit`／`NotebookEdit` 的文字欄位 | 同 H | — | `apply_patch` 等 hook 輸入中的受支援文字欄位 | 同 H | — | `write_file`、`edit_file`、`mcp_agy-fast_fast_apply_edits` 透過 `PreToolUse` `overwrite` 改寫 | 同 AGY H |
+| 個資種類 | — | 身分證、手機、Email、地址、信用卡、學號、護照 | 同 H | — | 同 Claude H | 同 H | — | 同 Claude H | 同 AGY H |
+| 信用卡二次驗證 | — | 13–19 碼候選值通過 Luhn 才命中 | 同 H | — | 同 Claude H | 同 H | — | 同 Claude H | 同 AGY H |
+| 學號／護照判定 | — | 需鄰近標籤文字，降低裸編號誤判 | 同 H | — | 同 Claude H | 同 H | — | 同 Claude H | 同 AGY H |
+| `SessionStart` 協定提醒 | — | — | 有，注入基本提醒與可讀取的推理協定 | — | — | 有，自動建立最小拆解草稿、注入基本提醒並在可用時讀取推理協定 | 依 `conversationId != rootConversationId` 分流注入主／子代理推理協定 | — | 依 `conversationId != rootConversationId` 分流注入 `ORCHESTRATOR.md`＋主協定或子代理精簡協定 |
+| 深廣思考／工作流程指引 | 推理協定文件 | 無；歷史提示稿已淘汰 | 推理協定＋精簡治理政策 | plugin skill | plugin skill | plugin skill＋thread 開場提醒 | 推理協定文件 | 無 | 推理協定＋精簡治理政策＋5 個工作流技能 |
+| 治理政策 | — | — | 有：授權、外部副作用、驗收、成本與失敗揭露 | — | — | 有：以 Codex skill 與政策呈現 | — | — | 有：授權、外部副作用、驗收、成本與失敗揭露 |
+| 異常 hook 輸入 | 保守拒絕寫入 | 關卡採 fail closed | 關卡採 fail closed | 結構驗證失敗即 deny | 結構驗證失敗即 deny | 結構驗證失敗即 deny | 由 `launch.sh` 轉為 `PreToolUse` `deny`（`exit 0`）；timeout 仍為宿主級 fail-open | 同 AGY DG | 同 AGY DG |
 
 ### 安裝、生命週期與維護能力
 
-| 項目 | Claude Code | Codex |
-| --- | --- | --- |
-| Repository marketplace | 有，manifest 位於 `.claude-plugin/marketplace.json` | 有，manifest 位於 `.agents/plugins/marketplace.json` |
-| 可選模式 | `decomposition-gate`、`sensitive-data-guard`、`harness`、`integrated-harness` | 同 Claude |
-| 模式互斥 selector | `scripts/select-claude-mode` | `scripts/select-codex-mode` |
-| 安裝狀態驗證 | `scripts/verify-claude-mode` | `scripts/verify-codex-mode` |
-| 支援 scope | selector 管理 `project`／`local`／`user`；原生 CLI 也可直接 user 安裝 | runtime selector 管理 `project`／`local`／`user`；路徑分別為 `.codex/guardrail/runtime.json`、`runtime.local.json`、`$CODEX_HOME/guardrail/default-runtime.json` |
-| copy-in 發佈 | 有；`decomposition-gate`、`harness`、`integrated-harness` 的根目錄 `.claude/` 可直接複製 | 無；不可沿用 Claude copy-in |
-| 全域預設 | 原生 CLI 以 `user` scope 安裝；無專用 repository global installer | 全域只安裝 loader；IH wrapper 設定 user fallback，不安裝 mode plugin |
-| 保留其他既有 hooks | selector 管理自己的 plugin 狀態 | loader/global wrapper 只管理自身 marker，保留其他 hooks |
-| 政策範本安裝 | IH 由使用者建立專案或個人政策 | selector 選 IH 時，個人政策不存在才建立；不覆寫既有檔 |
-| 生效時機 | 選擇、更新或移除後開新 Claude Code session | 選擇、更新或移除後開新 Codex thread |
-| Python | 3.9+；依序探測 `python3`／`python`／`py` | 3.9+；selector／installer 預設探測 `python3`／`python`，可用 `AI_GUARDRAIL_PYTHON` 覆寫 |
-| 額外 Python 套件 | 無，現有 hooks 僅用標準函式庫 | 無，現有 hooks 僅用標準函式庫 |
-| 共用程式來源 | PII 三件組以 `shared/claude/` 為唯一審核來源，同步腳本產生 plugin 與 copy-in 副本；`block_secrets`／`block_dangerous` 為分歧分支，由 parity 行為測試守護 | `shared/codex/` 為唯一審核來源，透過同步腳本產生 plugin 副本 |
-| 統一回歸入口 | `tests/run_all.sh` | `tests/run_all.sh` |
+| 項目 | Claude Code | Codex | Antigravity CLI (`agy`，測試版) |
+| --- | --- | --- | --- |
+| Repository marketplace / 原生套件 | 有，manifest 位於 `.claude-plugin/marketplace.json` | 有，manifest 位於 `.agents/plugins/marketplace.json` | 原生 plugin 位於 `antigravity/plugins/<mode>/`（`plugin.json`＋`hooks.json`） |
+| 可選模式 | `decomposition-gate`、`sensitive-data-guard`、`harness`、`integrated-harness` | 同 Claude | 同 Claude |
+| 模式互斥 selector | `scripts/select-claude-mode` | `scripts/select-codex-mode` | `scripts/select-antigravity-mode` |
+| 安裝狀態驗證 | `scripts/verify-claude-mode` | `scripts/verify-codex-mode` | `scripts/verify-antigravity-mode`（含套件驗證與 `agy plugin validate --strict` 測試） |
+| 支援 scope | selector 管理 `project`／`local`／`user`；原生 CLI 也可直接 user 安裝 | runtime selector 管理 `project`／`local`／`user`；路徑分別為 `.codex/guardrail/runtime.json`、`runtime.local.json`、`$CODEX_HOME/guardrail/default-runtime.json` | selector 管理 `project`（`<project>/.agents/plugins/<mode>/`）與 `user`（`agy plugin` 全域安裝） |
+| copy-in 發佈 | 有；`decomposition-gate`、`harness`、`integrated-harness` 的根目錄 `.claude/` 可直接複製 | 無；不可沿用 Claude copy-in | 無獨立 copy-in 目錄；`--scope project` 即將套件複製至專案 `.agents/plugins/` |
+| 全域預設 | 原生 CLI 以 `user` scope 安裝；無專用 repository global installer | 全域只安裝 loader；IH wrapper 設定 user fallback，不安裝 mode plugin | `select-antigravity-mode <mode> --scope user` |
+| 保留其他既有 hooks / plugin | selector 管理自己的 plugin 狀態 | loader/global wrapper 只管理自身 marker，保留其他 hooks | `project` 僅管理帶 `.ai-guardrail-managed` 標記的目錄，保留非受管 plugin 與 Codex `marketplace.json` |
+| 政策範本安裝 | IH 由使用者建立專案或個人政策 | selector 選 IH 時，個人政策不存在才建立；不覆寫既有檔 | IH 唯讀 fallback 至 plugin 內附範本；專案／個人政策由使用者建立 |
+| 生效時機 | 選擇、更新或移除後開新 Claude Code session | 選擇、更新或移除後開新 Codex thread | 選擇、更新或移除後啟動新 `agy` 對話 |
+| Python | 3.9+；依序探測 `python3`／`python`／`py` | 3.9+；selector／installer 預設探測 `python3`／`python`，可用 `AI_GUARDRAIL_PYTHON` 覆寫 | 3.9+；mode script 探測 `python3`／`python`／`py -3`，`hooks/launch.sh` 探測 `python3`／`python`，支援 `AI_GUARDRAIL_PYTHON` 嚴格覆寫 |
+| 額外 Python 套件 | 無，現有 hooks 僅用標準函式庫 | 無，現有 hooks 僅用標準函式庫 | 無，現有 hooks 僅用標準函式庫 |
+| 共用程式來源 | PII 三件組以 `shared/claude/` 為唯一審核來源，同步腳本產生 plugin 與 copy-in 副本；`block_secrets`／`block_dangerous` 為分歧分支，由 parity 行為測試守護 | `shared/codex/` 為唯一審核來源，透過同步腳本產生 plugin 副本 | `shared/antigravity/` 為 hook 與協定唯一審核來源，透過同步腳本產生四個 plugin 副本 |
+| 統一回歸入口 | `tests/run_all.sh` | `tests/run_all.sh` | `tests/run_all.sh` |
 
 ### 已知共同限制
 
-| 限制 | Claude Code | Codex |
-| --- | --- | --- |
-| 附件送模前個資掃描 | 不支援；目前只掃描 `prompt` 純文字 | 不支援；目前只掃描 `prompt` 純文字 |
-| PDF／Office 文件解析 | 不支援 | 不支援 |
-| 圖片 OCR／證件／人臉／車牌辨識 | 不支援 | 不支援 |
-| 混淆或間接執行的完整偵測 | regex／token 規則只能降低風險，不能保證全攔截 | 同 Claude |
-| 學號／護照裸資料 | 無鄰近標籤時可能漏判 | 同 Claude |
-| Hook 是否等同沙箱 | 否，仍須搭配 Claude 權限、沙箱與人工審查 | 否，仍須搭配 Codex 權限、沙箱與人工審查 |
+| 限制 | Claude Code | Codex | Antigravity CLI (`agy`，測試版) |
+| --- | --- | --- | --- |
+| 附件送模前個資掃描 | 不支援；目前只掃描 `prompt` 純文字 | 不支援；目前只掃描 `prompt` 純文字 | 不支援；目前只掃描 `lastUserInput` 純文字 |
+| PDF／Office 文件解析 | 不支援 | 不支援 | 不支援 |
+| 圖片 OCR／證件／人臉／車牌辨識 | 不支援 | 不支援 | 不支援 |
+| 混淆或間接執行的完整偵測 | regex／token 規則只能降低風險，不能保證全攔截 | 同 Claude | 同 Claude |
+| 學號／護照裸資料 | 無鄰近標籤時可能漏判 | 同 Claude | 同 Claude |
+| Hook 是否等同沙箱 | 否，仍須搭配 Claude 權限、沙箱與人工審查 | 否，仍須搭配 Codex 權限、沙箱與人工審查 | 否，仍須搭配權限與人工審查；Windows `cmd /c` 未實機驗證，且 hook timeout 屬宿主級 fail-open |
 
-兩平台的個資「規則能力」目前已對齊，但 hook I/O 與程式來源仍是兩套實作；修改任一端
-時必須同步評估另一端，不能假設會自動同步。附件掃描的評估提案記錄於
+四個平台的個資、憑證與危險指令核心規則現已集中於 `shared/core/`，但各平台 hook I/O 與協定轉接層仍為獨立實作；修改任一平台時仍須透過 `scripts/sync-all` 與各平台專屬測試驗證一致。附件掃描的評估提案記錄於
 `.docs/vault/decisions/2026-07-23-local-attachment-pii-scanner-proposal.md`，目前尚未實作。
 
 ## 為何分成四種模式
@@ -520,7 +540,7 @@ SDG 的完整能力已獨立列於上表。
 | 最小權限與最小摩擦 | 每個專案只啟用真正需要的關卡 | 使用者安裝前必須先理解並選擇模式 |
 | 邊界清楚 | 流程紀律、資料保護、授權安全、完整治理四種需求不混在同一組開關 | 功能說明、安裝流程與版本需要分別維護 |
 | 相容既有流程 | H 不強迫採用本專案拆解格式；DG 不強迫人工核准 | 共用安全與 PII 修補必須同步到多個發佈副本 |
-| 風險隔離 | 簡單模式不會因複雜政策解析錯誤而被影響 | Claude／Codex × 四模式形成較大的回歸測試矩陣 |
+| 風險隔離 | 簡單模式不會因複雜政策解析錯誤而被影響 | Claude／Codex／Antigravity × 四模式形成較大的回歸測試矩陣 |
 | 完整方案 | IH 提供經過設計的整合順序，不需使用者自行疊加 | IH 與獨立模式之間可能發生功能漂移，需 parity／sync 測試守護 |
 
 ### 是否技術上一定要拆成四個模式
@@ -555,6 +575,10 @@ Codex 唯一全域安裝的 loader skill 會引導建立 `.codex/guardrail/plan/
 待確認資訊、明確假設、做法、驗證方式及修改範圍。Codex `decomposition-gate` 是流程閘門，
 不提供人工核准命令；需要操作收據時請選 `integrated-harness`。
 
+Antigravity `decomposition-gate` 則對應 `.antigravity/guardrail/plan/decomposition.md`
+與人類終端機建立的逃生口 `.antigravity/guardrail/plan/.gate_disabled`，並於
+`SessionStart` 依 `conversationId != rootConversationId` 分流注入主／子代理思考協定。
+
 - 屬「流程紀律」而非「授權控制」：拆解文件可由模型自行完成，不能視為
   人工審批或安全沙箱。
 - 逃生口 `.claude/plan/.gate_disabled` 存在時停用關卡（緊急修復用）；此檔
@@ -564,8 +588,7 @@ Codex 唯一全域安裝的 loader skill 會引導建立 `.codex/guardrail/plan/
 
 ### harness — 人類核准與安全底線
 
-一組可獨立複製到專案的 hooks：未取得人類核准（`touch .claude/.plan_approved`，
-60 分鐘有效）時攔截一切寫入；另有兩道獨立防線——攔截疑似硬寫的憑證，以及
+一組可獨立複製到專案（或透過 Antigravity／Codex selector 啟用）的 hooks：未取得人類核准（Claude 為 `touch .claude/.plan_approved`、Antigravity 為 `touch .antigravity/guardrail/.plan_approved`，皆 60 分鐘有效；Codex 為終端機一次性操作憑證）時攔截一切寫入；另有兩道獨立防線——攔截疑似硬寫的憑證，以及
 永久攔截毀滅性 Bash 指令（不因核准而豁免）。使用者提交提示時另偵測疑似個資
 （身分證字號、手機、Email、地址、信用卡卡號、學號、護照號碼）即整段阻擋；寫入類工具偵測到疑似個資時則自動
 去識別化改寫後放行（`guard.py` 以 `hookSpecificOutput` JSON 傳遞 deny／allow
@@ -601,7 +624,7 @@ Claude 的 SessionStart 推理協定另採風險分級校準：進度只在重�
 subagent；驗證深度依風險調整，避免沒有新證據的重複檢查。這些是執行行為提示，
 不改變 `ORCHESTRATOR.md`、政策檔及 hooks 的授權與安全邊界。
 
-Claude `integrated-harness` 與 Codex loader 另提供五個從
+Claude `integrated-harness`、Codex loader 與 Antigravity `integrated-harness` 另提供五個從
 [obra/superpowers](https://github.com/obra/superpowers) 思路精簡改編的獨立技能，沒有安裝
 完整 Superpowers plugin，也沒有掛載 `using-superpowers`：
 
@@ -623,19 +646,19 @@ Claude `integrated-harness` 與 Codex loader 另提供五個從
   既有 Classic ASP／VB.NET／Laravel 先補特徵測試並維持最小變動。
 
 五個技能以 `shared/skills/` 為單一事實來源，發佈至 Claude copy-in／marketplace、
-以及 Codex loader；Codex mode runtime 不重複攜帶技能。修改後執行
+Codex loader 與 Antigravity `integrated-harness`；Codex mode runtime 不重複攜帶技能。修改後執行
 `scripts/sync-shared-skills`，並以
 `scripts/sync-shared-skills --check` 驗證副本一致。
 
 - 適用：多人協作、高風險資料、正式系統，以及需要稽核軌跡的專案。
 - 除本目錄自帶的 `tests/` 外，儲存庫根層 `tests/` 的回歸測試涵蓋
-  全部四種模式與兩個平台（`decomposition-gate` 另有
+  全部四種模式與四個平台（`decomposition-gate` 另有
   `tests/smoke_test.sh`）。
 
 ## 與 Superpowers plugin 的差異及安裝建議
 
 本專案的五個工作流技能是從 [obra/superpowers](https://github.com/obra/superpowers)
-精簡改編，並非完整移植；只隨 Claude `integrated-harness` 與 Codex loader 發佈，
+精簡改編，並非完整移植；只隨 Claude `integrated-harness`、Codex loader 與 Antigravity `integrated-harness` 發佈，
 `decomposition-gate`、`sensitive-data-guard`、`harness` 三種模式不附帶這些技能。
 
 ### 主要差異
@@ -723,8 +746,8 @@ plugin 識別名稱以 `/plugin` 介面顯示的 `名稱@marketplace` 為準，�
   執行 `scripts/sync-claude-hook-copies`（或 `scripts/sync-all`）更新發佈副本，並以
   `tests/claude_shared_sync_test.sh`、`tests/claude_copyin_parity_test.sh` 與
   `tests/claude_hook_parity_test.sh` 守護一致。
-- 跨 Claude／Codex 的五個工作流技能以
-  `shared/skills/` 為唯一審核來源；使用 `scripts/sync-shared-skills` 產生五組發佈副本，
+- 跨 Claude／Codex／Antigravity 的五個工作流技能以
+  `shared/skills/` 為唯一審核來源；使用 `scripts/sync-shared-skills` 產生發佈副本，
   `tests/shared_skills_sync_test.sh` 會阻止內容漂移。
 - copy-in（`harness/.claude/hooks`、`integrated-harness/.claude/hooks`）與 marketplace
   plugin 的**非 PII** hook（`guard.py`／`plan_gate.py`／`block_secrets.py`／
@@ -742,11 +765,11 @@ plugin 識別名稱以 `/plugin` 介面顯示的 `名稱@marketplace` 為準，�
 - Codex `harness` 與 `integrated-harness` 以 `security_guard.py` 在單一 Python
   程序內依序執行危險命令與秘密寫入檢查；計畫閘門與個資改寫因決策語意不同，
   仍維持獨立 hook。
-- Claude 與 Codex 的個資規則皆以 Luhn 驗證 13–19 碼信用卡候選值；學號與護照
+- 四平台共用的個資規則（`shared/core/pii_patterns.py`）皆以 Luhn 驗證 13–19 碼信用卡候選值；學號與護照
   號碼採標籤錨定，需鄰近 `學號`／`student id`／`護照`／`passport` 等文字才命中。
 - Antigravity plugin 的共用 hook 與協定以 `shared/antigravity/` 為唯一審核來源；修改後執行
   `scripts/sync-antigravity-hook-copies`（或 `scripts/sync-all`），並以
   `tests/antigravity_shared_sync_test.sh`、`tests/antigravity_plugins_test.sh`、
   `tests/antigravity_guardrail_test.sh` 與 `tests/antigravity_mode_switch_test.sh` 驗證。
 - Regex hooks 是防線不是保證，無法涵蓋混淆、間接執行等所有變形；須搭配
-  Claude Code 權限設定、SAST、Secret Manager 與人工審查。
+  各平台權限設定、沙箱、SAST、Secret Manager 與人工審查。

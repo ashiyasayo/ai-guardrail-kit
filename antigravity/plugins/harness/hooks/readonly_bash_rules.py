@@ -107,12 +107,14 @@ def _split_safe_pipeline(command: str) -> Optional[List[str]]:
             in_double = True
             buf.append(ch)
             i += 1
-        elif ch == "\\":
-            if i + 1 >= n:
-                return None
+        elif ch == "\\" and i + 1 < n:
             buf.append(ch)
             buf.append(command[i + 1])
             i += 2
+        elif ch == "\\":
+            return None
+        elif ch == "$" and i + 1 < n and command[i + 1] in ("'", '"', "(", "{"):
+            return None
         elif ch in UNQUOTED_FORBIDDEN_CHARS:
             return None
         elif ch == "|":

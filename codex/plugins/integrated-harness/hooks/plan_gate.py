@@ -17,6 +17,7 @@ UNSAFE = re.compile(
     r"[;&|><`\n\r*?\[\]]|\$\(|\btee\b|\bxargs\b|"
     r"-(?:delete|exec|execdir|ok|okdir|fprint|fprintf|fls)\b"
 )
+ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 GUARDRAIL_DIR_PATTERN = re.compile(r"(?:^|[/\\\s'\"=:])\.codex[/\\]guardrail(?![A-Za-z0-9_-])")
 
 def section(text, heading):
@@ -190,9 +191,15 @@ def strict_command(cmd, allowlist, root):
     if not isinstance(cmd, str) or UNSAFE.search(cmd): return False
     try: tokens = shlex.split(cmd)
     except ValueError: return False
+    if not tokens or ENV_ASSIGNMENT.match(tokens[0]):
+        return False
     for entry in allowlist:
+        if not isinstance(entry, str) or not entry.strip() or UNSAFE.search(entry):
+            continue
         try: allowed = shlex.split(entry)
         except ValueError: continue
+        if not allowed or ENV_ASSIGNMENT.match(allowed[0]):
+            continue
         if allowed == ["bash", "tests/"]:
             if len(tokens) < 2 or tokens[0] != "bash" or Path(tokens[1]).is_absolute():
                 continue
@@ -233,8 +240,17 @@ def main():
     if tool == "apply_patch":
         targets = patch_targets(data, root)
         protected = {(root / PLAN).resolve(), (root / POLICY).resolve(), bundled_policy_path().resolve()}
-        if any(target in protected for target in targets):
-            deny("計畫與政策檔不得由 integrated harness 修改。")
+        guardrail_dir = (root / ".codex/guardrail").resolve()
+        def is_protected_target(target):
+            if target in protected or target == guardrail_dir:
+                return True
+            try:
+                target.relative_to(guardrail_dir)
+                return True
+            except ValueError:
+                return False
+        if any(is_protected_target(target) for target in targets):
+            deny("計畫、政策與 .codex/guardrail/ 管理檔不得由 integrated harness 修改。")
         if mode != "light" and any(not in_scope(target, allowed) for target in targets):
             deny("計畫閘門：目標不在計畫允許修改範圍。")
     elif tool == "Bash":

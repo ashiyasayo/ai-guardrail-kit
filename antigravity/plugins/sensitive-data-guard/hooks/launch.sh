@@ -17,8 +17,20 @@ emit_fallback() {
   exit 0
 }
 
-if [ -z "$SCRIPT" ] || [ ! -f "$DIR/$SCRIPT" ]; then
-  printf 'ai-guardrail-kit: missing hook script %s for event %s\n' "${SCRIPT:-<empty>}" "$EVENT" >&2
+case "$SCRIPT" in
+  ''|*/*|*\\*|*..*)
+    printf 'ai-guardrail-kit: invalid hook script %s for event %s\n' "${SCRIPT:-<empty>}" "$EVENT" >&2
+    emit_fallback
+    ;;
+  *.py) ;;
+  *)
+    printf 'ai-guardrail-kit: invalid hook script %s for event %s\n' "$SCRIPT" "$EVENT" >&2
+    emit_fallback
+    ;;
+esac
+
+if [ ! -f "$DIR/$SCRIPT" ]; then
+  printf 'ai-guardrail-kit: missing hook script %s for event %s\n' "$SCRIPT" "$EVENT" >&2
   emit_fallback
 fi
 
