@@ -60,6 +60,8 @@ sync_file() {
 for plugin in decomposition-gate sensitive-data-guard; do
   sync_file "$repo/shared/copilot/hook_protocol.py" \
     "$repo/copilot/plugins/$plugin/hooks/hook_protocol.py"
+  sync_file "$repo/shared/copilot/marketplace_hook.py" \
+    "$repo/copilot/plugins/$plugin/marketplace_hook.py"
 done
 
 # pii_patterns.py 與 secret_rules.py 只有 sensitive-data-guard 需要

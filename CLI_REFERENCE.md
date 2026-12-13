@@ -399,10 +399,23 @@ Claude `decomposition-gate` 的 copy-in 與 marketplace 版本同樣會在 Sessi
 
 ## GitHub Copilot (VS Code)（實驗性，Preview）
 
-兩種模式皆採 copy-in（無 marketplace／selector），且**互斥、不得同時安裝**。
-現行 Windows PowerShell 5.1／CP950 隔離測試發現啟動器錯誤；新版 Copilot harness
-契約也尚未相容驗證，因此目前不宜依賴這些 hook 作為防護。提示詞命令式 hook 的
-輸出在新版 Copilot harness 不會被採用。
+兩種模式提供 marketplace 與 copy-in，無 selector；同一專案只啟用一種模式，
+不得與 copy-in 重複啟用。Windows 啟動器編碼已修復並通過隔離測試，但 marketplace
+hook 尚未完成 VS Code 端對端驗證，目前不宜作為正式防護。新版 Copilot harness
+不採用命令式提示 hook 的阻擋輸出。
+
+```bash
+copilot plugin marketplace add ashiyasayo/ai-guardrail-kit
+copilot plugin marketplace browse ai-guardrail-kit-copilot
+copilot plugin install decomposition-gate@ai-guardrail-kit-copilot
+# 或安裝 sensitive-data-guard@ai-guardrail-kit-copilot，僅啟用其中一種
+copilot plugin disable decomposition-gate@ai-guardrail-kit-copilot
+```
+
+VS Code 可在 **Chat: Open Customizations** 新增相同 marketplace 並安裝其中一種模式。
+Marketplace 使用 Python 3.9+，只註冊 PreToolUse；拆解檔路徑仍為
+`.github/guardrail/plan/decomposition.md`。安裝後開新對話並在測試專案驗證；
+Windows、Linux 與 VS Code hook 端到端尚未驗證。以下 copy-in 為舊版 Local harness：
 
 `decomposition-gate`：
 

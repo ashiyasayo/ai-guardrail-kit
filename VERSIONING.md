@@ -15,7 +15,7 @@ Antigravity CLI 四個平台。Claude 與 Antigravity plugin 的 `plugin.json` �
 
 1. **消費單位就是整個 repo 的一個 ref。** Codex 以
    `codex plugin marketplace add ... --ref <ref> --sparse` 註冊、Claude marketplace
-   走預設分支、Copilot 直接複製 `copilot/plugins/` 下的檔案。三種安裝機制都**無法**
+   走預設分支、Copilot 可透過 marketplace 或直接複製 `copilot/plugins/` 下的檔案。這些安裝機制都**無法**
    只取用某個 plugin 的某個版本，因此獨立的 per-plugin 版本線在消費端不可解析。Codex
    runtime manifest 的 `ref`、archive path 與 SHA-256 描述內容；正式 runtime 的 commit
    identity 由官方 Release 另行發布，不是新的 per-plugin 版號。
@@ -36,7 +36,7 @@ Antigravity CLI 四個平台。Claude 與 Antigravity plugin 的 `plugin.json` �
 | Claude Code | `claude/plugins/<mode>/.claude-plugin/plugin.json` 的 `version` | Claude plugin 介面欄位，會被平台讀取顯示，**必須維護** |
 | Antigravity CLI | `antigravity/plugins/<mode>/plugin.json` 的 `version` | Antigravity plugin 介面與 marketplace 必要欄位（`agy plugin validate --strict` 檢查），**必須維護** |
 | Codex | **無** | Codex plugin 目錄僅含 `hooks/`、`skills/` 等內容，格式中沒有版號欄位 |
-| GitHub Copilot (VS Code) | **無** | Agent hooks (Preview) 設定為 `.github/hooks/*.json`，格式中沒有版號欄位 |
+| GitHub Copilot | 選填，未使用 | marketplace plugin 的 `plugin.json` 可承載 `version`，本專案仍以 repo tag 為發布座標；copy-in hook 設定無版號 |
 
 **本專案不為 Codex／Copilot 另外發明版號檔案。** 憑空加一個 `VERSION` 純文字檔
 會製造第二套沒有任何平台會讀取、也沒有任何機制強制同步的「真相來源」，只會漂移。
@@ -180,7 +180,8 @@ Claude 側需要固定版本時，請 clone 指定 tag 後以 copy-in 方式安�
 git clone --depth 1 --branch v0.1.0 https://github.com/ashiyasayo/ai-guardrail-kit.git
 ```
 
-Copilot 為手動複製檔案，同樣從上述指定 tag 的原始碼取檔。
+Copilot 的 copy-in 同樣可從指定 tag 的原始碼取檔；marketplace 的 ref 支援與更新
+方式依使用的 Copilot client 而異，請參考該 client 的文件。
 
 ---
 

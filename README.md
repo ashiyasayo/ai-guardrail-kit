@@ -29,7 +29,7 @@
 | Claude Code | 四種皆支援 | marketplace；其中三種另有 copy-in |
 | Codex | 四種皆支援 | 安裝一個 Loader，再選擇模式 |
 | Antigravity CLI (`agy`)（測試版） | 四種皆支援 | 原生 plugin＋selector（project／user） |
-| GitHub Copilot（Preview） | decomposition-gate、sensitive-data-guard | copy-in |
+| GitHub Copilot（Preview） | decomposition-gate、sensitive-data-guard | marketplace、copy-in |
 
 Copilot 的 Windows 接線僅有 2026 年舊環境的實機紀錄；Windows `launch.ps1`
 編碼已修正為 UTF-8 with BOM 並通過 PowerShell 5.1 隔離測試，但新版 Copilot
@@ -259,13 +259,32 @@ agy plugin install "$(pwd)/antigravity/plugins/integrated-harness"
 
 ### GitHub Copilot (VS Code)（實驗性，Preview）
 
-兩種模式皆為 copy-in 安裝（無 marketplace／selector），且**互斥、不得同時安裝**。
-先 clone 本儲存庫，在 checkout 根目錄執行下方指令，將 `your-project` 換成目標專案路徑。
+兩種模式可透過 marketplace 或 copy-in 安裝，無 selector；**同一專案只能啟用其中一種**，
+也不要同時啟用 marketplace 與 copy-in 副本，避免 hook 重複執行。
 
 > **目前仍不宜依賴這些 hook 作為正式防護。** 兩模式的 Windows `launch.ps1` 已修正為
 > UTF-8 with BOM 並通過 Windows PowerShell 5.1（CP950）隔離測試；但新版 Copilot
 > harness 的 hook 契約與現有實作仍有落差、命令式提示 hook 輸出不被採用，且尚未完成
 > VS Code 端對端實機驗證。2026 年的舊環境驗證不代表現行版本可用。
+
+**Marketplace（Copilot harness）**：在 VS Code 開啟 **Chat: Open Customizations**，
+新增 marketplace `ashiyasayo/ai-guardrail-kit`，選擇並安裝其中一個模式，然後開啟新對話。
+也可使用 Copilot CLI（安裝位置與 VS Code 介面可能不同）：
+
+```bash
+copilot plugin marketplace add ashiyasayo/ai-guardrail-kit
+copilot plugin install decomposition-gate@ai-guardrail-kit-copilot
+# 或改裝 sensitive-data-guard@ai-guardrail-kit-copilot，勿同時啟用
+```
+
+切換前先停用或移除已啟用的模式。Marketplace 版需要 Python 3.9+（Unix 使用 `python3`、
+Windows 使用 `python`）；`decomposition-gate` 仍使用
+`.github/guardrail/plan/decomposition.md`，需先建立含必要標記的拆解檔，必要時由人類
+建立。Marketplace 版只註冊 `PreToolUse`：新版命令式提示 hook 不提供提示阻擋。
+安裝不等於護欄生效，請在測試專案驗證實際攔截與放行；host timeout 仍可能放行。
+
+**舊版 Local harness copy-in**：先 clone 本儲存庫，在 checkout 根目錄執行下方指令，
+將 `your-project` 換成目標專案路徑。
 
 **`decomposition-gate`**——透過 `PreToolUse` 封鎖寫入向量
 （`create_file`／`multi_replace_string_in_file`／`run_in_terminal`）直到完成拆解：
@@ -341,7 +360,7 @@ Code session，接著可以繼續對話。命令會在目前工作目錄執行�
   實機契約驗證，Windows 路徑未實機驗證）。
 - **Claude 與 Antigravity 的 plugin 有版號欄位**（`.claude-plugin/plugin.json` 與
   `antigravity/plugins/<mode>/plugin.json`），代表該模式自身的行為版本，**不等於**
-  repo 版本；Codex 與 Copilot 的 plugin 格式沒有版號欄位，一律以 repo tag 指稱版本。
+  repo 版本；Codex 不提供版本欄位，Copilot marketplace 的選填欄位未使用；均以 repo tag 指稱版本。
 - 釘版本：Codex marketplace 可指定發布 tag；選擇 runtime 時則必須使用 Release 提供的完整 commit SHA。Claude／Copilot／Antigravity CLI 可 clone 指定 tag 後再以 copy-in 或 `select-antigravity-mode` 安裝。
 
 ## 移除 Plugin
@@ -405,6 +424,17 @@ guardrail_bin="${CODEX_HOME:-$HOME/.codex}/guardrail/bin"
 ./scripts/select-antigravity-mode --remove --scope user
 ./scripts/verify-antigravity-mode --no-managed-mode --scope user
 ```
+
+### Copilot marketplace
+
+在 VS Code Customizations 的 Plugins 頁移除，或透過安裝時使用的 Copilot CLI 執行：
+
+```bash
+copilot plugin uninstall decomposition-gate@ai-guardrail-kit-copilot
+# sensitive-data-guard 請替換為該模式的 plugin 名稱
+```
+
+移除後開啟新對話；拆解文件不會自動刪除。
 
 ### copy-in（Claude Code／GitHub Copilot）
 

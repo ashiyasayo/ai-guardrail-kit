@@ -8,6 +8,13 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Copilot 的 `decomposition-gate` 與 `sensitive-data-guard` 新增獨立 marketplace
+  與 Agent Plugins 1.0 套件；共用轉接器將既有 PreToolUse 決策轉為新版 Copilot 格式。
+  兩種模式仍互斥，copy-in 保留。Marketplace 不提供提示詞阻擋，VS Code 端到端與
+  Windows／Linux 實機行為仍待驗證，不宜作為正式防護。
+
 ## [0.19.1] - 2026-12-13
 
 ### Changed
