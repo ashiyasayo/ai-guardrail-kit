@@ -65,6 +65,8 @@ codex plugin list --json
 ```
 
 從最後一個指令的結果找到 `ai-guardrail-loader` 的安裝目錄，以下稱為 `<plugin-directory>`。
+marketplace 快取會將 plugin 內容放在該目錄的 `local/` 子目錄；下列指令也相容直接指向
+plugin 內容的 development source。
 `--ref main` 取得最新主幹；固定版本時可改為發布 tag。**marketplace 的 tag 與下方 runtime 的 commit SHA 是不同用途**。
 
 #### 2. 準備安裝目錄與發布 commit
@@ -83,7 +85,8 @@ codex plugin list --json
 **Windows PowerShell**（不需要 Git Bash／WSL）：
 
 ```powershell
-$pluginRoot = '<plugin-directory>'
+$pluginDirectory = '<plugin-directory>'
+$pluginRoot = if (Test-Path (Join-Path $pluginDirectory 'local\hooks\manager.py')) { Join-Path $pluginDirectory 'local' } else { $pluginDirectory }
 $runtimeCommit = '<40-hex-commit>'
 $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
 $manager = Join-Path $codexHome 'guardrail\bin\codex-runtime-manager.py'
@@ -98,7 +101,8 @@ py -3 $manager verify integrated-harness --scope user --diagnose
 **Bash**（Linux／macOS／Git Bash／WSL）：
 
 ```bash
-plugin_root='<plugin-directory>'
+plugin_directory='<plugin-directory>'
+if [[ -f "$plugin_directory/local/hooks/manager.py" ]]; then plugin_root="$plugin_directory/local"; else plugin_root="$plugin_directory"; fi
 runtime_commit='<40-hex-commit>'
 guardrail_bin="${CODEX_HOME:-$HOME/.codex}/guardrail/bin"
 
