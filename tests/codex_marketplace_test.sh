@@ -66,6 +66,8 @@ assert '完整解除安裝必須先移除每個仍在使用的' in readme
 assert '### copy-in（Claude Code／GitHub Copilot）' in readme
 cli_reference=(root/'CLI_REFERENCE.md').read_text()
 for label, document in (('README', readme), ('CLI_REFERENCE', cli_reference), ('marketplace guide', guide)):
+    assert r"local\hooks\manager.py" in document, label
+    assert 'local/hooks/manager.py' in document, label
     if label == 'README':
         assert re.search(r'\$guardrail_bin/select-codex-mode" integrated-harness --scope user --ref "\$runtime_commit"\n', document), label
         assert "runtime_commit='<40-hex-commit>'" in document

@@ -8,6 +8,14 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-16
+
+### Fixed
+
+- 修正 Codex marketplace 安裝指引：`plugin list --json` 回報的快取目錄下，實際 plugin
+  內容位於 `local/`；Windows PowerShell 與 Bash 範例現在會同時相容 marketplace 快取與
+  直接指向 plugin 內容的 development source，避免找不到 `hooks/manager.py`。
+
 ## [0.20.0] - 2026-12-13
 
 ### Added

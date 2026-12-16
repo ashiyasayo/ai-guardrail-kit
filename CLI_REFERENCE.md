@@ -66,8 +66,10 @@ Codex 只由 installer 管理全域 `ai-guardrail-loader@ai-guardrail-kit`；mod
 ```bash
 codex plugin marketplace add https://github.com/ashiyasayo/ai-guardrail-kit.git --ref main --sparse .agents --sparse codex/plugins
 codex plugin add ai-guardrail-loader@ai-guardrail-kit
-# <plugin-directory> 由 codex plugin list --json 查得；只需 bootstrap 一次
-<plugin-directory>/hooks/install-codex-guardrail-loader --plugin-root <plugin-directory>
+# <plugin-directory> 由 codex plugin list --json 查得；marketplace 快取內容位於 local/
+plugin_directory=<plugin-directory>
+if [[ -f "$plugin_directory/local/hooks/manager.py" ]]; then plugin_root="$plugin_directory/local"; else plugin_root="$plugin_directory"; fi
+"$plugin_root/hooks/install-codex-guardrail-loader" --plugin-root "$plugin_root"
 guardrail_bin="${CODEX_HOME:-$HOME/.codex}/guardrail/bin"
 "$guardrail_bin/select-codex-mode" harness --scope project --ref <40-hex-commit> /path/to/project
 "$guardrail_bin/verify-codex-mode" harness --scope project /path/to/project
@@ -77,7 +79,8 @@ Windows PowerShell 可不經 Git Bash／WSL，直接使用 plugin 附帶的 Pyth
 `user` fallback。`<plugin-directory>` 由 `codex plugin list --json` 查得：
 
 ```powershell
-$pluginRoot = '<plugin-directory>'
+$pluginDirectory = '<plugin-directory>'
+$pluginRoot = if (Test-Path (Join-Path $pluginDirectory 'local\hooks\manager.py')) { Join-Path $pluginDirectory 'local' } else { $pluginDirectory }
 $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
 $manager = Join-Path $codexHome 'guardrail\bin\codex-runtime-manager.py'
 

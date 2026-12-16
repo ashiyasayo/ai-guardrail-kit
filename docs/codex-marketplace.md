@@ -19,10 +19,13 @@ codex plugin add ai-guardrail-loader@ai-guardrail-kit
 ```
 
 `ai-guardrail-loader` plugin 自帶 `hooks/manager.py`、loader、selector 與 verifier
-bootstrap。依 Codex `plugin list --json` 顯示的已安裝 plugin directory，執行：
+bootstrap。Codex marketplace 快取會將 plugin 內容放在 `plugin list --json` 所示安裝目錄的
+`local/` 子目錄；development source 也可能直接指向 plugin 內容。依實際結構執行：
 
 ```bash
-<plugin-directory>/hooks/install-codex-guardrail-loader --plugin-root <plugin-directory>
+plugin_directory=<plugin-directory>
+if [[ -f "$plugin_directory/local/hooks/manager.py" ]]; then plugin_root="$plugin_directory/local"; else plugin_root="$plugin_directory"; fi
+"$plugin_root/hooks/install-codex-guardrail-loader" --plugin-root "$plugin_root"
 ```
 
 它會把 loader、manager 與 selector/verifier 入口部署到
@@ -48,7 +51,8 @@ plugin 內附的 Python manager。以下 `<plugin-directory>` 應替換為 `code
 顯示的已安裝 plugin 目錄：
 
 ```powershell
-$pluginRoot = '<plugin-directory>'
+$pluginDirectory = '<plugin-directory>'
+$pluginRoot = if (Test-Path (Join-Path $pluginDirectory 'local\hooks\manager.py')) { Join-Path $pluginDirectory 'local' } else { $pluginDirectory }
 $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
 $manager = Join-Path $codexHome 'guardrail\bin\codex-runtime-manager.py'
 
