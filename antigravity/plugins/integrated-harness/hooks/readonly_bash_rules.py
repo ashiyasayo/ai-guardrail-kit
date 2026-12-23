@@ -1,6 +1,8 @@
 """平台無關的唯讀終端檢索指令判定規則（唯一核心來源，Python 3.9+ stdlib-only）。"""
+import os
 import re
 import shlex
+from pathlib import Path
 from typing import List, Optional
 
 MAX_PIPELINE_STAGES = 12
@@ -218,6 +220,8 @@ def _is_valid_uniq_readonly(args: List[str]) -> bool:
 
 
 def _is_valid_git_readonly(args: List[str]) -> bool:
+    if args == ["--version"]:
+        return True
     i = 0
     sub: Optional[str] = None
     rest: List[str] = []
@@ -303,3 +307,116 @@ def is_read_only_bash(command: object, *, allow_echo: bool = False) -> bool:
     if not stages:
         return False
     return all(_is_readonly_stage(stage, allow_echo=allow_echo) for stage in stages)
+
+
+_PS_NAMES = {
+    name: group[0]
+    for group in (
+        ("get-location", "pwd"), ("get-childitem", "ls", "dir", "gci"),
+        ("get-content", "cat", "type", "gc"), ("select-string", "sls"),
+        ("test-path",), ("get-alias",), ("write-output",),
+    )
+    for name in group
+}
+
+
+def _project_path(value, cwd, root, *, skill=False):
+    # 僅接受字面路徑，排除 provider、UNC、萬用字元及 Windows 裝置名稱。
+    if not re.fullmatch(r"(?:[A-Za-z]:[\\/])?[\w. /\\-]+", value):
+        return False
+    path = Path(value)
+    if value.startswith(("\\", "//", "-")) or (":" in value and not path.is_absolute()):
+        return False
+    try:
+        target = (cwd / path).resolve()
+        if skill and path.is_absolute() and path == target and path.name == "SKILL.md":
+            cache = Path.home() / ".codex/plugins/cache/ai-guardrail-kit/ai-guardrail-loader"
+            if target.match("*/skills/*/SKILL.md") and target.parent.parent.parent.parent == cache:
+                return target.is_file()
+        for candidate in (cwd / path, target):
+            for part in candidate.relative_to(root).parts:
+                if (part.endswith((" ", ".")) or part.lower().startswith((".env", "id_rsa", "id_ed25519"))
+                        or part.lower() in {".git", ".ssh", ".aws", ".gnupg", ".npmrc", "credentials", "auth.json"}
+                        or part.lower().endswith((".pem", ".key", ".pfx"))
+                        or re.fullmatch(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?", part)):
+                    return False
+        return True
+    except (ValueError, OSError, RuntimeError):
+        return False
+
+
+def _powershell_read(command, name, cwd, root):
+    # 不使用 POSIX shlex，以免移除 Windows 路徑分隔符或誤解 PowerShell 引號。
+    if not re.fullmatch(r"""[\w.-]+(?:[ \t]+(?:[\w./:\\-]+|'[\w./:\\ -]+'|"[\w./:\\ -]+"))*[ \t]*""", command):
+        return False
+    args = [token.strip("'\"") for token in shlex.split(command, posix=False)[1:]]
+    if name == "get-location":
+        return not args
+    if name in ("get-alias", "write-output"):
+        if name == "get-alias" and args and args[0].lower() == "-name":
+            args.pop(0)
+        return (not args and name == "get-alias") or (
+            len(args) == 1 and bool(re.fullmatch(r"[\w][\w .-]*", args[0])))
+    flags = {"-path", "-literalpath"}
+    flags.update({"get-childitem": {"-name"}, "get-content": {"-totalcount"},
+                  "select-string": {"-pattern", "-simplematch"}}.get(name, set()))
+    path = pattern = None
+    while args:
+        token = args.pop(0)
+        flag = token.lower()
+        if flag.startswith("-"):
+            if flag not in flags:
+                return False
+            flags.remove(flag)
+            if flag in ("-name", "-simplematch"):
+                continue
+            if not args or args[0].startswith("-"):
+                return False
+            token = args.pop(0)
+            if flag == "-totalcount":
+                if not re.fullmatch(r"[0-9]{1,7}", token):
+                    return False
+                continue
+        if flag == "-pattern" or (name == "select-string" and pattern is None and not flag.startswith("-")):
+            if pattern is not None:
+                return False
+            pattern = token
+        elif path is None:
+            path = token
+        else:
+            return False
+    if name == "select-string" and not pattern:
+        return False
+    return (path is not None or name == "get-childitem") and _project_path(path or ".", cwd, root, skill=name == "get-content")
+
+
+def is_read_only_codex(event, root):
+    data = event["tool_input"]
+    command = data["command"].lstrip(" \t")
+    first = command.split(maxsplit=1)[0].lower() if command.strip() else ""
+    # gc 等名稱在 POSIX 可能指向其他程式，不能用 PowerShell 別名放行。
+    shell = str(data.get("shell") or "").replace("\\", "/").split("/")[-1].lower()
+    powershell = shell in ("powershell", "pwsh", "powershell.exe", "pwsh.exe") or (
+        not shell and os.name == "nt")
+    if powershell and first not in _PS_NAMES:
+        # 保留既有純管線末端的裸 cat，但不可讓路徑參數退回寬鬆的 Bash 規則。
+        stages = _split_safe_pipeline(command)
+        if not stages:
+            return False
+        for index, stage in enumerate(stages):
+            try:
+                tokens = shlex.split(stage)
+            except ValueError:
+                return False
+            if tokens and tokens[0].lower() in _PS_NAMES and not (index and tokens == ["cat"]):
+                return False
+        return all(_is_readonly_stage(stage, allow_echo=False) for stage in stages)
+    if powershell and first in _PS_NAMES:
+        cwd = Path(event["cwd"])
+        workdir = data.get("workdir")
+        if workdir is not None:
+            if not isinstance(workdir, str) or not _project_path(workdir, cwd, root):
+                return False
+            cwd = cwd / workdir
+        return _powershell_read(command, _PS_NAMES[first], cwd, root)
+    return is_read_only_bash(command)

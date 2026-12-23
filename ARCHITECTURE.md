@@ -176,6 +176,10 @@ Copilot 的 `PreToolUse` 設計上依序執行秘密檢查與個資檢查，任�
 Bash，因改寫指令字串會破壞語法；deny 無此問題）。這三項為刻意的平台差異，
 記錄於 `.docs/vault/decisions/2026-07-31-copilot-sensitive-data-guard.md`。
 
+Codex 計畫閘門依事件的 shell 欄位選擇 PowerShell 規則，Windows 未指定時預設 PowerShell。
+別名以固定表對應，hook 無法查證執行階段的別名、函式覆寫或檢查後的路徑變動。
+執行環境須使用可信任的 shell 設定，唯讀分類不取代 sandbox 或機密資料檢查。
+
 規則引擎（PII 偵測與遮罩、硬編碼憑證偵測、危險指令檢查、唯讀終端檢索判定）只使用 Python 3.9+ 標準函式庫，
 以 **`shared/core/` 為唯一平台無關核心**（`pii_patterns.py`、`secret_rules.py`、
 `dangerous_command_rules.py`、`readonly_bash_rules.py`），並透過兩階段同步鏈確保各發佈包獨立可攜：

@@ -357,6 +357,13 @@ Local harness 安裝方式；新版 Copilot harness 的設定及相容性尚待�
 
 ## 日常使用與核准
 
+Codex 的 harness 與 integrated-harness 可在計畫前執行 PowerShell 唯讀探索，例如
+Get-ChildItem -Name、Get-Content README.md -TotalCount 1、Test-Path README.md、
+Select-String -Pattern TODO -Path README.md。路徑限專案內的字面路徑，另允許
+Get-Content 讀取 Codex 預設快取內本套件 loader 的 SKILL.md。常見敏感路徑、
+複合語法及重新導向不享有此豁免。Claude、Codex 與 Antigravity 亦接受 git --version。
+
+
 任何模式若要求人工核准，AI 必須顯示可直接複製的完整核准命令，填入實際直譯器、
 核准程式絕對路徑、專案絕對路徑及本次操作參數；不得只顯示「請核准」、相對路徑、
 placeholder 或 SHA-256。命令仍只能由人類在自己的終端機執行，AI 不得代跑。
