@@ -431,6 +431,8 @@ with tempfile.TemporaryDirectory() as td:
 
     ip = install / "integrated-harness/hooks/plan_gate.py"
     for gate in (hp, ip):
+        equivalent = project / ".codex" / ".."
+        assert run(gate, event(equivalent, "Bash", {"command": "ls", "shell": "pwsh"})) is None
         for command in (
             "pwd", "Get-Location", "ls", "Get-ChildItem", "ls -Name", "Get-ChildItem -Name",
             "ls -Name README.md", "Get-ChildItem -Name README.md", "dir -Name", "gci -Name",

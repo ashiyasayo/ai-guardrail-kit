@@ -412,7 +412,12 @@ def is_read_only_codex(event, root):
                 return False
         return all(_is_readonly_stage(stage, allow_echo=False) for stage in stages)
     if powershell and first in _PS_NAMES:
-        cwd = Path(event["cwd"])
+        # 與 project_root 使用相同的實體路徑，避免 Windows 短檔名造成誤判。
+        try:
+            cwd = Path(event["cwd"]).resolve(strict=True)
+            cwd.relative_to(root)
+        except (OSError, RuntimeError, ValueError):
+            return False
         workdir = data.get("workdir")
         if workdir is not None:
             if not isinstance(workdir, str) or not _project_path(workdir, cwd, root):
