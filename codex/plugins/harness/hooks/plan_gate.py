@@ -2,14 +2,14 @@
 import sys
 from hook_protocol import deny, load_event, project_root
 from approval import is_review_artifact_patch, require_approval
-from readonly_bash_rules import is_read_only_bash
+from readonly_bash_rules import is_read_only_codex
 
 def main():
     event = load_event(sys.stdin); root = project_root(event)
     tool, data = event["tool_name"], event["tool_input"]
     if tool == "Bash":
         cmd = data.get("command")
-        if is_read_only_bash(cmd): return
+        if is_read_only_codex(event, root): return
         if not isinstance(cmd, str): deny("Malformed Bash command payload.")
         require_approval(event, root, "harness")
         return

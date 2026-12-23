@@ -430,6 +430,23 @@ with tempfile.TemporaryDirectory() as td:
     denied(security_guard, legacy_danger, "危險指令攔截")
 
     ip = install / "integrated-harness/hooks/plan_gate.py"
+    for gate in (hp, ip):
+        equivalent = project / ".codex" / ".."
+        assert run(gate, event(equivalent, "Bash", {"command": "ls", "shell": "pwsh"})) is None
+        for command in (
+            "pwd", "Get-Location", "ls", "Get-ChildItem", "ls -Name", "Get-ChildItem -Name",
+            "ls -Name README.md", "Get-ChildItem -Name README.md", "dir -Name", "gci -Name",
+            "cat README.md -TotalCount 1", "Get-Content README.md -TotalCount 1",
+            "type README.md", "gc README.md", "Test-Path README.md", "Get-Alias ls",
+            "Write-Output 'safe message'", "git --version", "sls word README.md",
+            "Select-String -Path README.md -Pattern word", "Get-Content skills/example/SKILL.md",
+        ):
+            assert run(gate, event(project, "Bash", {"command": command, "shell": "pwsh"})) is None, command
+    for command in ("cat .env", "gc ../secret", "Get-Content .ssh/id_rsa", "ls -Force",
+                    "Get-Content Env:PATH", "Get-ChildItem -Recurse", "sls a ../outside",
+                    "Write-Output $(whoami)", "pwd; whoami", "cat README.md > out",
+                    "ls | cat .env", "Get-Content README.md -OutVariable data"):
+        denied(ip, event(project, "Bash", {"command": command, "shell": "pwsh"}), "缺少有效")
     # 唯讀探索不應依賴計畫、模式或一次性操作核准，否則代理無法蒐集建立計畫所需資訊。
     assert run(ip, event(project, "Bash", {"command": "rg --files"})) is None
     assert run(ip, event(project, "Bash", {"command": "git status"})) is None
@@ -534,7 +551,8 @@ with tempfile.TemporaryDirectory() as td:
         "bash tests-prefix/evil.sh",
         *symlink_command,
     ):
-        denied(ip, event(project, "Bash", {"command": command}), "strict 模式禁止非 allowlist 指令。")
+        reason = denied(ip, event(project, "Bash", {"command": command}), "strict 模式禁止非 allowlist 指令。")
+        assert "COMMAND_NOT_ALLOWLISTED" in reason and "Mode    : strict" in reason
     policy.unlink()
     approval_required(ip, event(project))
     # 專案與個人政策檔都不存在時，應唯讀回退至同捆 orchestration-policy.md（strict），

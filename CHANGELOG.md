@@ -8,6 +8,14 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-23
+
+### Changed
+
+- **相容性變更**：Codex 在 Windows 未指定 shell 時預設使用 PowerShell 規則。過去以 Bash 唯讀指令放行的 `ls`、`cat`、`pwd`，若參數或路徑不符合規則，將回到原模式的計畫與核准流程。
+- Codex harness 與 integrated-harness 對 PowerShell 常用唯讀指令及別名套用相同參數與路徑檢查。strict 白名單拒絕訊息新增指令名稱與規則代碼。
+- Claude、Codex 與 Antigravity 的共用唯讀判定支援單獨的 git --version。
+
 ## [0.20.2] - 2026-12-23
 
 ### Fixed

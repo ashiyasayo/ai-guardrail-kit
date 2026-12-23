@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from hook_protocol import deny, load_event, project_root
 from approval import is_review_artifact_patch, require_approval
-from readonly_bash_rules import is_read_only_bash
+from readonly_bash_rules import is_read_only_codex
 
 PLAN = ".codex/guardrail/plan/decomposition.md"
 POLICY = ".codex/guardrail/orchestration-policy.md"
@@ -219,7 +219,7 @@ def main():
     if os.environ.get("AI_GUARDRAIL_GLOBAL_DEFAULT") == "1" and not (root / PLAN).exists(): return
     tool, data = event["tool_name"], event["tool_input"]
     # 唯讀探索必須能在計畫建立前執行，否則模型無法蒐集撰寫安全範圍所需的事實。
-    if tool == "Bash" and is_read_only_bash(data.get("command")): return
+    if tool == "Bash" and is_read_only_codex(event, root): return
     mode, allowlist = policy(root)
     if tool == "apply_patch":
         if is_review_artifact_patch(event, root): return
@@ -260,7 +260,10 @@ def main():
             deny("計畫閘門：禁止透過 Bash 修改 .codex/guardrail/ 下的計畫、政策或設定檔。")
         if mode == "strict":
             if not strict_command(cmd, allowlist, root):
-                deny("strict 模式禁止非 allowlist 指令。")
+                match = re.match(r"\s*([A-Za-z][A-Za-z0-9_-]{0,63})(?=\s|$)", cmd)
+                name = match.group(1) if match else "unknown"
+                deny(f"[AI-Guardrail] BLOCKED\nMode    : strict\nCommand : {name}\n"
+                     "Rule    : COMMAND_NOT_ALLOWLISTED\nReason  : strict 模式禁止非 allowlist 指令。")
             git_tokens = strict_git_write_tokens(cmd)
             if git_tokens is not None:
                 git_err = check_git_write(git_tokens, root, allowed)

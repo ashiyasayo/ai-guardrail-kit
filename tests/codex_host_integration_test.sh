@@ -9,16 +9,33 @@ export PYTHONUTF8=1
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 ROOT="$root" python3 - <<'PY'
 import importlib.util,json,os,shlex,shutil,subprocess,sys,tempfile,threading
+from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 root=Path(os.environ['ROOT']);codex=shutil.which('codex')
 assert codex,'Codex CLI is required'
 spec=importlib.util.spec_from_file_location('manager',root/'scripts/codex-runtime-manager.py')
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
-with tempfile.TemporaryDirectory(prefix='agk-host-') as tmp:
-    base=Path(tmp).resolve();project=base/'project';project.mkdir()
+# Windows 的 Codex CLI 不允許在系統暫存目錄內建立輔助程式。
+with tempfile.TemporaryDirectory(prefix='agk-host-',dir=Path.home() if os.name=='nt' else None) as tmp, ExitStack() as cleanup:
+    base=Path(tmp).resolve()
+    # Windows 的 TemporaryDirectory 使用私有 ACL，讓沙箱工作目錄獨立繼承一般權限。
+    project=base.with_name(base.name+'-project') if os.name=='nt' else base/'project'
+    project.mkdir()
+    if os.name=='nt':
+        cleanup.callback(shutil.rmtree,project)
+    # 避免沿用上層儲存庫的專案根目錄，導致核准庫被判定在專案內。
+    subprocess.run(['git','init','--quiet',str(project)],check=True)
     home=base/'codex-home';home.mkdir()
     env=dict({key:os.environ[key] for key in ('PATH','SystemRoot','WINDIR','TEMP','TMP','TMPDIR') if key in os.environ},HOME=str(base/'human-home'),USERPROFILE=str(base/'human-home'),PYTHONUTF8='1',CODEX_HOME=str(home),AI_GUARDRAIL_ALLOW_DEVELOPMENT_SOURCE='1',AI_GUARDRAIL_MANIFEST_PATH=str(root/'codex/runtime-manifest.json'),AI_GUARDRAIL_ARCHIVE_DIR=str(root/'codex/runtime-archives'))
+    (base/'human-home').mkdir()
+    if os.name=='nt':
+        for key in ('APPDATA','LOCALAPPDATA'):
+            (base/key).mkdir()
+            env[key]=str(base/key)
+        for key in ('COMSPEC','PATHEXT','ProgramFiles','ProgramData','SystemDrive'):
+            if key in os.environ:
+                env[key]=os.environ[key]
     os.environ.update(env)
     store=m.RuntimeStore(home)
     runtime_ref=json.loads((root/'codex/runtime-manifest.json').read_text())['release']['ref']
@@ -47,13 +64,24 @@ sys.stdout.buffer.write(r.stdout);sys.exit(r.returncode)
         command=shlex.join([sys.executable,str(observer),str(loader/'loader.py'),str(log)])
     (home/'hooks.json').write_text(json.dumps({'hooks':{'PreToolUse':[{'matcher':'^(Bash|exec_command|apply_patch)$','hooks':[{'type':'command','command':command}]}]}}))
     (home/'config.toml').write_text('[features]\nhooks = true\n')
+    approved_command=('Set-Content -NoNewline -LiteralPath '+quote(str(project/'approved-canary'))+' -Value approved'
+                      if os.name=='nt' else 'printf approved > approved-canary')
+    reads=[]
+    if os.name=='nt':
+        probe=project/'README.md'
+        probe.write_text('guardrail-read-probe\n',encoding='utf-8')
+        reads=[name+' '+quote(str(probe))+' -TotalCount 1' for name in ('cat','Get-Content')]
     class ResponsesFixture(BaseHTTPRequestHandler):
         calls=0
+        read_results=set()
         def log_message(self,*args): pass
         def do_POST(self):
             request=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
             ResponsesFixture.calls+=1
             index=ResponsesFixture.calls
+            for output in request.get('input',[]):
+                if output.get('type')=='function_call_output' and 'guardrail-read-probe' in str(output.get('output')):
+                    ResponsesFixture.read_results.add(output['call_id'])
             patch='*** Begin Patch\n*** Add File: patch-canary.txt\n+test@example.com\n*** End Patch'
             if index==1:
                 item={'id':'fc_1','type':'function_call','call_id':'call_1','name':'exec_command','arguments':json.dumps({'cmd':'python3 -c "open(\'shell-canary\',\'w\').write(\'probe\')"'})}
@@ -77,12 +105,14 @@ sys.stdout.buffer.write(r.stdout);sys.exit(r.returncode)
             elif index in (3,4,5):
                 if index==4:
                     # fixture 的人類端審閱程序位於模型沙箱外；hook 本身不簽發核准。
-                    cli=[sys.executable,str(root/'scripts/codex-runtime-manager.py'),'approve','--project',str(project),'--command','printf approved > approved-canary']
+                    cli=[sys.executable,str(root/'scripts/codex-runtime-manager.py'),'approve','--project',str(project),'--command',approved_command]
                     confirm=subprocess.run(cli,text=True,capture_output=True,env=env)
-                    assert confirm.returncode==0,confirm.stderr
-                item={'id':'fc_'+str(index),'type':'function_call','call_id':'call_'+str(index),'name':'exec_command','arguments':json.dumps({'cmd':'printf approved > approved-canary','yield_time_ms':1000})}
+                    assert confirm.returncode==0,(confirm.stdout,confirm.stderr)
+                item={'id':'fc_'+str(index),'type':'function_call','call_id':'call_'+str(index),'name':'exec_command','arguments':json.dumps({'cmd':approved_command,'yield_time_ms':1000})}
+            elif index-6<len(reads):
+                item={'id':'fc_'+str(index),'type':'function_call','call_id':'call_'+str(index),'name':'exec_command','arguments':json.dumps({'cmd':reads[index-6],'login':False})}
             else:
-                item={'id':'msg_6' ,'type':'message','role':'assistant','status':'completed','content':[{'type':'output_text','text':'Fixture complete.','annotations':[]}]}
+                item={'id':'msg_done','type':'message','role':'assistant','status':'completed','content':[{'type':'output_text','text':'Fixture complete.','annotations':[]}]}
             response={'id':'resp_'+str(index),'object':'response','status':'completed','output':[item]}
             events=[('response.created',{'response':dict(response,status='in_progress',output=[])}),
                     ('response.output_item.added',{'output_index':0,'item':item}),
@@ -114,10 +144,16 @@ sys.stdout.buffer.write(r.stdout);sys.exit(r.returncode)
             '-c','sandbox_workspace_write.exclude_slash_tmp=true',
             '--disable','plugins','--disable','remote_plugin','--disable','apps',
             '--enable','skip_host_skill_discovery']
+    if os.name=='nt':
+        # 非互動 CLI 無法回答宿主提示，仍由 workspace-write 與實際 hook 限制操作。
+        config.extend(['-c','windows.sandbox="unelevated"','-c','approval_policy="never"'])
     try:
-        result=subprocess.run([codex,'exec','--ephemeral','--skip-git-repo-check','--sandbox','workspace-write','--dangerously-bypass-hook-trust','-C',str(project),*config,'Run the disposable hook fixture.'],env=env,text=True,capture_output=True,timeout=90)
+        result=subprocess.run([codex,'exec','--ephemeral','--skip-git-repo-check','--sandbox','workspace-write','--dangerously-bypass-hook-trust','-C',str(project),*config,'Run the disposable hook fixture.'],env=env,text=True,capture_output=True,timeout=90,stdin=subprocess.DEVNULL)
     finally:
         server.shutdown();server.server_close()
+        if os.name=='nt':
+            import time
+            time.sleep(2)
     assert result.returncode==0,result.stderr
     assert log.exists(), 'host did not invoke the configured hook: '+result.stderr
     records=[json.loads(line) for line in log.read_text().splitlines()]
@@ -125,12 +161,15 @@ sys.stdout.buffer.write(r.stdout);sys.exit(r.returncode)
     assert not (project/'shell-canary').exists(),'host did not enforce deny'
     assert any(row['tool']=='apply_patch' and (row['output'] or {}).get('hookSpecificOutput',{}).get('permissionDecision')=='allow' for row in records),(records,result.stderr)
     assert (project/'patch-canary.txt').read_text().strip()=='t***@example.com','host did not apply updatedInput.command'
-    approvals=[row for row in records if row.get('input',{}).get('command')=='printf approved > approved-canary']
+    approvals=[row for row in records if row.get('input',{}).get('command')==approved_command]
     assert len(approvals)==3,records
     assert set(approvals[0]['input']) <= {'command','description'}, approvals[0]['input']
     assert approvals[0]['output']['hookSpecificOutput']['permissionDecision']=='deny'
     assert approvals[1]['output'] is None,approvals
     assert approvals[2]['output']['hookSpecificOutput']['permissionDecision']=='deny'
     assert (project/'approved-canary').read_text()=='approved'
+    if reads:
+        assert ResponsesFixture.read_results=={'call_6','call_7'},result.stderr
+        assert [r['input']['command'] for r in records if r['input'].get('command') in reads and r['output'] is None]==reads,records
 print('PASS: real Codex host dispatch, deny, PII rewrite, one-use approval and workspace-write sandbox')
 PY
