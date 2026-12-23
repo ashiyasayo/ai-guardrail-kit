@@ -258,6 +258,10 @@ py -3 "$env:USERPROFILE\.codex\guardrail\bin\codex-runtime-manager.py" refresh-r
 
 `install-loader` 會同時在 `$CODEX_HOME/guardrail/bin/` 部署 `.cmd` shim（`select-codex-mode.cmd`、`verify-codex-mode.cmd`、`install-codex-guardrail-loader.cmd`、`prune-codex-runtime-cache.cmd`、`uninstall-codex-guardrail.cmd`、`codex-runtime-manager.cmd`）。
 
+從 `$CODEX_HOME/plugins/cache/<marketplace>/<plugin>/local/hooks/manager.py` 執行
+`bootstrap` 時，若路徑符合指定或預設的 marketplace 與 plugin，會直接使用該快取。
+其他入口（含上方全域指令）仍透過 `codex plugin list --json` 查詢來源。
+
 統一同步所有單一事實來源與 Claude copy-in／plugin 副本（維護者開發用）：
 
 ```bash

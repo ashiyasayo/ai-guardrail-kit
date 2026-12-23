@@ -8,6 +8,12 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.20.2] - 2026-12-23
+
+### Fixed
+
+- 修正 Codex 外掛從相符的本機快取執行 `bootstrap` 時，因 `codex plugin list --json` 逾時而無法安裝 loader 的問題。
+
 ## [0.20.1] - 2026-12-16
 
 ### Fixed
