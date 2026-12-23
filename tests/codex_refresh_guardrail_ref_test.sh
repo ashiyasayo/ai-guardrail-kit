@@ -44,4 +44,18 @@ python3 "$root/scripts/codex-runtime-manager.py" bootstrap > "$tmp/bootstrap.out
 grep -Fq "Bootstrapped $plugin_id" "$tmp/bootstrap.out"
 grep -Fq "<40-hex-commit>" "$tmp/bootstrap.out"
 
+# 情境 5：快取入口與 marketplace 配對
+cached="$CODEX_HOME/plugins/cache/ai-guardrail-kit/ai-guardrail-loader/local"
+mkdir -p "$cached"
+cp -R "$root/codex/plugins/ai-guardrail-loader/hooks" "$cached/"
+queries=$(<"$AI_GUARDRAIL_TEST_STATE/list.count")
+# 空清單可驗證快取入口不依賴 CLI，且不同的 marketplace 仍須查詢。
+FAKE_CODEX_LIST_JSON='{"installed":[]}' python3 "$cached/hooks/manager.py" bootstrap > "$tmp/local.out"
+grep -Fq "Bootstrapped $plugin_id" "$tmp/local.out"
+[[ $(<"$AI_GUARDRAIL_TEST_STATE/list.count") == "$queries" ]]
+if FAKE_CODEX_LIST_JSON='{"installed":[]}' python3 "$cached/hooks/manager.py" bootstrap --marketplace other 2>"$tmp/other.err"; then
+  exit 1
+fi
+grep -Fq 'plugin not found in codex plugin list' "$tmp/other.err"
+
 printf 'PASS: refresh-codex-guardrail-ref switches marketplace/plugin/loader ref\n'

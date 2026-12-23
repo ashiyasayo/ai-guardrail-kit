@@ -2211,7 +2211,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return 0
         if args.command == "bootstrap":
             plugin_id = f"{args.plugin}@{args.marketplace}"
-            plugin_root = _discover_codex_plugin_root(plugin_id)
+            # 直接執行快取內的 manager 時，來源已明確，避免等待 CLI 列舉所有 marketplace。
+            manager = Path(__file__).resolve()
+            local = manager.parent.parent
+            cache = codex_home() / "plugins" / "cache"
+            if (manager == local / "hooks" / "manager.py" and local.name == "local"
+                    and local.parent.name == args.plugin and local.parent.parent.name == args.marketplace
+                    and local.parent.parent.parent == cache):
+                plugin_root = local
+            else:
+                plugin_root = _discover_codex_plugin_root(plugin_id)
             install_loader(None, plugin_root, update=True)
             print(f"Bootstrapped {plugin_id} from {plugin_root}")
             print_setup_next_steps()
