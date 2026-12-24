@@ -10,6 +10,7 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
+- Codex 的兩種 harness 模式支援更多 PowerShell 唯讀參數，包含 `Get-Content -Tail`、`-Raw`、`-Encoding`、`Select-String -Context` 及專案內的檔案與路徑查詢。參數名稱須直接書寫，不接受以引號包住的旗標。
 - Codex 安裝、驗證、移除、核准與快取管理的主要提示改為中英雙語，驗證失敗時提供對應的檢查步驟。
 - Codex `select` 成功訊息改用繁體中文與英文，分開顯示已儲存的設定、專案套用狀態與 Hook 驗證步驟。版本雜湊與快取資訊移至末尾。
 

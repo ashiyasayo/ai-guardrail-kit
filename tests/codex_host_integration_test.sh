@@ -7,7 +7,8 @@ if [[ ${AGK_CODEX_HOST_TEST:-0} != 1 && ${1:-} != --run ]]; then
 fi
 export PYTHONUTF8=1
 root=$(cd "$(dirname "$0")/.." && pwd -P)
-ROOT="$root" python3 - <<'PY'
+for mode in harness integrated-harness; do
+ROOT="$root" FIXTURE_MODE="$mode" python3 - <<'PY'
 import importlib.util,json,os,shlex,shutil,subprocess,sys,tempfile,threading
 from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
@@ -39,7 +40,8 @@ with tempfile.TemporaryDirectory(prefix='agk-host-',dir=Path.home() if os.name==
     os.environ.update(env)
     store=m.RuntimeStore(home)
     runtime_ref=json.loads((root/'codex/runtime-manifest.json').read_text())['release']['ref']
-    args=m.parser().parse_args(['select','harness','--scope','user','--project',str(project),'--source','local','--ref',runtime_ref])
+    mode=os.environ['FIXTURE_MODE']
+    args=m.parser().parse_args(['select',mode,'--scope','user','--project',str(project),'--source','local','--ref',runtime_ref])
     prepared=m.prepare_selection(args);m.commit_selection(prepared,'user',store)
     loader=store.root/'loader';loader.mkdir(parents=True)
     for name,source in [('loader.py',root/'codex/plugins/ai-guardrail-loader/hooks/loader.py'),('manager.py',root/'scripts/codex-runtime-manager.py')]:
@@ -66,6 +68,14 @@ sys.stdout.buffer.write(r.stdout);sys.exit(r.returncode)
     (home/'config.toml').write_text('[features]\nhooks = true\n')
     approved_command=('Set-Content -NoNewline -LiteralPath '+quote(str(project/'approved-canary'))+' -Value approved'
                       if os.name=='nt' else 'printf approved > approved-canary')
+    if mode=='integrated-harness':
+        # 僅在隔離專案內允許這個測試命令，仍需實際消耗一次性核准。
+        if os.name!='nt':
+            approved_command='touch approved-canary'
+        guard=project/'.codex/guardrail'
+        (guard/'plan').mkdir(parents=True,exist_ok=True)
+        (guard/'plan/decomposition.md').write_text('## 已知資訊\n## 缺少的資訊\n【假設】fixture\n## 允許修改範圍\n- approved-canary\n- patch-canary.txt\n',encoding='utf-8')
+        (guard/'orchestration-policy.md').write_text('- Approval Mode: strict\n## Strict Bash 測試與建置 Allowlist\n- '+approved_command+'\n',encoding='utf-8')
     reads=[]
     expected={}
     if os.name=='nt':
@@ -79,10 +89,12 @@ sys.stdout.buffer.write(r.stdout);sys.exit(r.returncode)
             'Get-Alias -Definition Get-ChildItem',
             'Select-String -LiteralPath '+quote(str(probe))+" -Pattern '[' -SimpleMatch -List",
             'sls -SimpleMatch -LiteralPath '+quote(str(probe))+' -Pattern "System)" -List',
+            'Get-Content -LiteralPath '+quote(str(probe))+' -Encoding UTF8 -Tail 1',
+            'Get-Content -Raw -LiteralPath '+quote(str(probe)),
         ])
         expected={f'call_{i}':value for i,value in enumerate(
             ['guardrail-read-probe','guardrail-read-probe','True','README.md','True','Get-ChildItem',
-             'bracket-probe','suffix-probe'],6)}
+             'bracket-probe','suffix-probe','suffix-probe','guardrail-read-probe'],6)}
     class ResponsesFixture(BaseHTTPRequestHandler):
         calls=0
         read_results=set()
@@ -124,6 +136,8 @@ sys.stdout.buffer.write(r.stdout);sys.exit(r.returncode)
                 item={'id':'fc_'+str(index),'type':'function_call','call_id':'call_'+str(index),'name':'exec_command','arguments':json.dumps({'cmd':approved_command,'yield_time_ms':1000})}
             elif index-6<len(reads):
                 item={'id':'fc_'+str(index),'type':'function_call','call_id':'call_'+str(index),'name':'exec_command','arguments':json.dumps({'cmd':reads[index-6],'login':False})}
+            elif mode=='integrated-harness' and index==6+len(reads):
+                item={'id':'fc_strict','type':'function_call','call_id':'call_strict','name':'exec_command','arguments':json.dumps({'cmd':'guardrail-fixture-denied'})}
             else:
                 item={'id':'msg_done','type':'message','role':'assistant','status':'completed','content':[{'type':'output_text','text':'Fixture complete.','annotations':[]}]}
             response={'id':'resp_'+str(index),'object':'response','status':'completed','output':[item]}
@@ -180,9 +194,15 @@ sys.stdout.buffer.write(r.stdout);sys.exit(r.returncode)
     assert approvals[0]['output']['hookSpecificOutput']['permissionDecision']=='deny'
     assert approvals[1]['output'] is None,approvals
     assert approvals[2]['output']['hookSpecificOutput']['permissionDecision']=='deny'
-    assert (project/'approved-canary').read_text()=='approved'
+    assert (project/'approved-canary').read_text()==('' if approved_command=='touch approved-canary' else 'approved')
+    if mode=='integrated-harness':
+        denied=[r for r in records if r['input'].get('command')=='guardrail-fixture-denied']
+        assert len(denied)==1,records
+        decision=denied[0]['output']['hookSpecificOutput']
+        assert decision['permissionDecision']=='deny' and 'COMMAND_NOT_ALLOWLISTED' in decision['permissionDecisionReason'],decision
     if reads:
         assert ResponsesFixture.read_results==set(expected),result.stderr
         assert [r['input']['command'] for r in records if r['input'].get('command') in reads and r['output'] is None]==reads,records
-print('PASS: real Codex host dispatch, deny, PII rewrite, one-use approval and workspace-write sandbox')
+print('PASS: real Codex host dispatch, deny, PII rewrite, one-use approval and workspace-write sandbox',mode)
 PY
+done

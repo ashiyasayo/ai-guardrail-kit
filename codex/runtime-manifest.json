@@ -3,7 +3,7 @@
   "release": {
     "source": "https://github.com/ashiyasayo/ai-guardrail-kit",
     "ref": "v0.22.1",
-    "runtime_version": "v0.22.1+da16fd16"
+    "runtime_version": "v0.22.1+b1a3119d"
   },
   "modes": {
     "decomposition-gate": {
@@ -26,8 +26,8 @@
     },
     "harness": {
       "archive_path": "codex/runtime-archives/codex-runtime-harness.tar.gz",
-      "archive_sha256": "2b71509d2b509bce867907b4bd584922864732d5d5352a29408a1d48bec446bd",
-      "archive_size": 21953,
+      "archive_sha256": "3462ec52fe97386cc147273fdb6c0251e92479dd2552df5dd09ee0dfefad4b6d",
+      "archive_size": 22154,
       "entrypoints": {
         "pretool.plan": "hooks/plan_gate.py",
         "pretool.security": "hooks/security_guard.py",
@@ -37,8 +37,8 @@
     },
     "integrated-harness": {
       "archive_path": "codex/runtime-archives/codex-runtime-integrated-harness.tar.gz",
-      "archive_sha256": "2fe5da90e8b7194b0470e2b63baedd43319e68f4fa20ad7195bea928752ae789",
-      "archive_size": 28086,
+      "archive_sha256": "1af47d9336ff5b4fc2caf3f4fbe93953ae2b198bfc2592c7dbc7c9248ca7fe50",
+      "archive_size": 28287,
       "entrypoints": {
         "pretool.plan": "hooks/plan_gate.py",
         "pretool.security": "hooks/security_guard.py",

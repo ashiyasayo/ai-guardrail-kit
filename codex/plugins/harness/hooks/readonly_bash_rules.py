@@ -315,6 +315,7 @@ _PS_NAMES = {
         ("get-location", "pwd"), ("get-childitem", "ls", "dir", "gci"),
         ("get-content", "cat", "type", "gc"), ("select-string", "sls"),
         ("test-path",), ("get-alias",), ("write-output",),
+        ("get-item", "gi"), ("resolve-path", "rvpa"),
     )
     for name in group
 }
@@ -353,11 +354,14 @@ def _path_error(value, cwd, root, *, skill=False):
 
 _PS_SWITCHES = {
     "get-childitem": {"-name", "-file", "-directory"},
-    "select-string": {"-simplematch", "-quiet", "-list", "-casesensitive"},
+    "get-content": {"-raw"},
+    "test-path": {"-isvalid"},
+    "resolve-path": {"-relative"},
+    "select-string": {"-simplematch", "-quiet", "-list", "-casesensitive", "-allmatches", "-noemphasis"},
 }
 _PS_VALUES = {
     "get-childitem": {"-filter"}, "test-path": {"-pathtype"},
-    "get-content": {"-totalcount"}, "select-string": {"-pattern"},
+    "get-content": {"-totalcount", "-tail", "-encoding"}, "select-string": {"-pattern", "-context"},
 }
 
 
@@ -392,7 +396,7 @@ def _powershell_error(command, name, cwd, root):
     for raw, token in tokens:
         flag = token.lower()
         if flag.startswith("-"):
-            if name == "select-string" and raw != token:
+            if raw != token:
                 return "INVALID_PARAMETER_VALUE"
             if flag not in switches and flag not in values:
                 return "PARAMETER_NOT_ALLOWED"
@@ -414,7 +418,16 @@ def _powershell_error(command, name, cwd, root):
                 if token.lower() not in ("any", "leaf", "container"):
                     return "INVALID_PARAMETER_VALUE"
                 continue
-            if flag == "-totalcount":
+            if flag == "-encoding":
+                if token.lower() not in ("utf8", "utf8bom", "utf8nobom", "ascii", "unicode", "bigendianunicode", "utf32"):
+                    return "INVALID_PARAMETER_VALUE"
+                continue
+            if flag == "-context":
+                # 只接受單一行數，不解析 PowerShell 陣列或運算式。
+                if not re.fullmatch(r"[0-9]{1,3}", token):
+                    return "INVALID_PARAMETER_VALUE"
+                continue
+            if flag in ("-totalcount", "-tail"):
                 if not re.fullmatch(r"[0-9]{1,7}", token):
                     return "INVALID_PARAMETER_VALUE"
                 continue
@@ -427,7 +440,8 @@ def _powershell_error(command, name, cwd, root):
             path = token
         else:
             return "INVALID_PARAMETER_VALUE"
-    if {"-file", "-directory"} <= seen:
+    if ({"-file", "-directory"} <= seen or len(seen & {"-raw", "-tail", "-totalcount"}) > 1
+            or {"-isvalid", "-pathtype"} <= seen):
         return "INVALID_PARAMETER_VALUE"
     if (name == "select-string" and not pattern) or (path is None and name != "get-childitem"):
         return "INVALID_PARAMETER_VALUE"

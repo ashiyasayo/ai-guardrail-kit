@@ -372,6 +372,11 @@ PowerShell 可用 `Test-Path -LiteralPath README.md -PathType Leaf` 判斷檔案
 此規則僅適用於搜尋文字，路徑限制維持不變。
 `Get-Alias -Definition Get-ChildItem` 可依單一指令名稱查詢別名。
 
+專案內的字面路徑也支援 `Get-Item`、`Resolve-Path -Relative` 和 `Test-Path -IsValid`。
+`Get-Content` 可選用 `-Raw`、`-Tail`、`-TotalCount` 其中一種，並可搭配
+`-Encoding UTF8`。`Select-String` 支援 `-AllMatches`、`-NoEmphasis` 和單一行數的
+`-Context`（0 至 999）。實際可用參數仍取決於 PowerShell 版本。
+
 
 任何模式若要求人工核准，AI 必須顯示可直接複製的完整核准命令，填入實際直譯器、
 核准程式絕對路徑、專案絕對路徑及本次操作參數；不得只顯示「請核准」、相對路徑、
