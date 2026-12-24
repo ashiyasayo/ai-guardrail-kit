@@ -8,6 +8,8 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-24
+
 ### Added
 
 - Codex `verify --diagnose` 列出目前模式已設定的防護項目，並標明直接 MCP 呼叫、外部權限及宿主驗證的界線。新增跨平台 MCP 權限指引。
