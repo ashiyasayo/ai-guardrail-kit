@@ -699,6 +699,253 @@ with tempfile.TemporaryDirectory() as td:
     )
     assert_denied(mcp_check("Skill", {"skill": listed}), "找不到拆解文件")
 
+# 政策檔「受信任外掛流程 Allowlist」：人類開啟後，只放行 Claude Security 完整掃描的固定命令。
+# 只略過 .claude 路徑段與 strict allowlist 兩項檢查，計畫、範圍與人工核准仍然有效。
+with tempfile.TemporaryDirectory() as td:
+    # 解析成真實路徑，避免 macOS /var 或 Windows 8.3 短檔名讓測試與閘門的路徑不一致
+    base = Path(os.path.realpath(td))
+    project = base / "project with spaces"
+    (project / ".claude/plan").mkdir(parents=True)
+    (project / "src/api").mkdir(parents=True)
+    (project / "lib").mkdir()
+    home = base / "home"
+    marketplace = home / ".claude/plugins/cache/claude-plugins-official"
+    script_names = ("write_scan_meta.py", "keep-waiting.sh", "save_result.py", "render_report.py")
+    for plugin_root in (
+        marketplace / "claude-security/0.13.1",
+        marketplace / "claude-security/dev",
+        marketplace / "other-plugin/0.13.1",
+        home / ".claude/plugins/cache/other-market/claude-security/0.13.1",
+        project / "claude-security/0.13.1",
+    ):
+        (plugin_root / "scripts").mkdir(parents=True)
+        for script_name in script_names + ("triage.py", "patch_artifacts.py"):
+            (plugin_root / "scripts" / script_name).write_text("", encoding="utf-8")
+    scripts = (marketplace / "claude-security/0.13.1/scripts").as_posix()
+    gates = (integrated_legacy / "plan_gate.py", integrated_packaged / "plan_gate.py")
+    policy = project / ".claude/orchestration-policy.md"
+    plan = project / ".claude/plan/decomposition.md"
+    approval = project / ".claude/.plan_approved"
+
+    workflow_header = "## 受信任外掛流程 Allowlist\n"
+    workflow_item = "- `claude-security:scan`\n"
+    for template_path in (
+        root / "integrated-harness/.claude/orchestration-policy.md",
+        root / "claude/plugins/integrated-harness/orchestration-policy.md",
+    ):
+        content = template_path.read_text(encoding="utf-8")
+        assert workflow_header in content, template_path
+        # 範本必須預設關閉，由人類自行開啟
+        start = content.index(workflow_header) + len(workflow_header)
+        assert not content[start:content.index("\n## ", start)].strip(), template_path
+    template = (root / "integrated-harness/.claude/orchestration-policy.md").read_text(encoding="utf-8")
+    template = template.replace(workflow_header, "")
+
+    def set_policy(mode, section):
+        content = template.replace("- Approval Mode: strict", f"- Approval Mode: {mode}", 1)
+        policy.write_text(content + "\n" + section, encoding="utf-8")
+
+    report_name = "CLAUDE-SECURITY-20261223-010203"
+    report = f"{project.as_posix()}/{report_name}"
+    run_dir = f"{report}/.claude-security-run"
+    result_file = f"{base.as_posix()}/tasks/result.output"
+    date_command = "date -u +%Y%m%d-%H%M%S"
+    mkdir_command = f"mkdir -p {report_name}/.claude-security-run"
+    meta = f'python3 "{scripts}/write_scan_meta.py"'
+    meta_command = f'{meta} "{run_dir}" "{project.as_posix()}" --mode scan --effort low'
+    wait_command = f'bash "{scripts}/keep-waiting.sh" 30'
+    save_command = f'python3 "{scripts}/save_result.py" "{result_file}" "{run_dir}"'
+    render_command = f'python3 "{scripts}/render_report.py" "{run_dir}" --products-dir "{report}"'
+    script_commands = (meta_command, wait_command, save_command, render_command)
+
+    def write_plan(scope):
+        plan.write_text(
+            "## 已知資訊\n## 缺少的資訊\n【假設】none\n## 允許修改範圍\n" + scope, encoding="utf-8"
+        )
+
+    def approve(age=0):
+        digest = hashlib.sha256(plan.read_bytes()).hexdigest()
+        approval.write_text(json.dumps({"approved_at": time.time() - age, "plan_sha256": digest}))
+
+    def scan(command, cwd=None):
+        data = event(project, tool="Bash", tool_input={"command": command})
+        if cwd is not None:
+            data["cwd"] = str(cwd)
+        return assert_pair(*gates, data, project, home=home)
+
+    enabled = workflow_header + "\n" + workflow_item
+    good_scope = f"- `{report_name}/`\n"
+    write_plan(good_scope)
+    approve()
+
+    # 未開啟、空區段或任一項不合格：與沒有此功能時相同
+    for section in (
+        "",
+        workflow_header,
+        enabled + "- `claude-security:triage`\n",
+        enabled + "- `*`\n",
+        enabled + "- plain-text\n",
+    ):
+        set_policy("strict", section)
+        for command in (date_command, mkdir_command):
+            assert_denied(scan(command), "strict 模式禁止一般 Bash")
+        for command in script_commands:
+            assert_denied(scan(command), ".claude 管理檔")
+        set_policy("standard", section)
+        for command in (date_command, mkdir_command):
+            assert_allowed(scan(command))
+        for command in script_commands:
+            assert_denied(scan(command), ".claude 管理檔")
+
+    accepted = (
+        mkdir_command,
+        *script_commands,
+        meta_command.replace("python3 ", "python ", 1),
+        meta_command.replace("--effort low", "--effort medium"),
+        meta_command.replace("--effort low", "--effort high"),
+        f"{meta_command} --scope src/api",
+        f"{meta_command} --scope src/api,lib",
+        f'{meta} {report_name}/.claude-security-run . --mode scan --effort low',
+        wait_command.replace(" 30", " 1"),
+        wait_command.replace(" 30", " 110"),
+        f"{render_command} --stop failed",
+        f"{render_command} --stop stopped",
+    )
+    for mode in ("strict", "standard", "light"):
+        set_policy(mode, enabled)
+        for command in accepted:
+            assert_allowed(scan(command))
+
+    if os.name == "nt":
+        # 反斜線、大小寫與 Git Bash 的 /c/ 寫法都指向同一路徑
+        drive_path = re.compile(r'"([A-Za-z]):/')
+        for command in script_commands:
+            assert_allowed(scan(re.sub(
+                r'"[^"]*"', lambda match: match.group(0).replace("/", "\\"), command
+            )))
+            assert_allowed(scan(drive_path.sub(lambda match: f'"{match.group(1).lower()}:/', command)))
+            assert_allowed(scan(drive_path.sub(lambda match: f'"/{match.group(1).lower()}/', command)))
+
+    # 不符合固定格式：放行失效後回到原有的 .claude 攔截
+    set_policy("standard", enabled)
+    foreign_scripts = (
+        scripts.replace("/0.13.1/", "/dev/"),
+        scripts.replace("/claude-security/", "/other-plugin/"),
+        scripts.replace("/claude-plugins-official/", "/other-market/"),
+        scripts.replace("/0.13.1/", "/9.9.9/"),
+        scripts + "/../scripts",
+    )
+    rejected = [command.replace(scripts, foreign) for foreign in foreign_scripts for command in script_commands]
+    for command in script_commands:
+        rejected += [
+            f"{command}; id", f"{command} && id", f"{command} | cat", f"{command} > out",
+            f"{command}\nid", f"{command} $(id)", f"{command} `id`", f"{command} $HOME", f"{command} &",
+            f"{command} extra", f"{command} --unknown", f"X=1 {command}",
+        ]
+    rejected += [
+        meta_command.replace("python3 ", "python3 -i ", 1),
+        meta_command.replace("python3 ", "bash ", 1),
+        meta_command.replace("python3 ", "/tmp/python3 ", 1),
+        wait_command.replace("bash ", "sh ", 1),
+        wait_command.replace("bash ", "bash -x ", 1),
+        meta_command.replace("--mode scan", "--mode changes"),
+        meta_command.replace("--effort low", "--effort max"),
+        meta_command.replace(" --effort low", ""),
+        meta_command.replace(" --mode scan", ""),
+        f"{meta_command} --effort low",
+        f"{meta_command} --scope",
+        f"{meta_command} --scope ../outside",
+        f"{meta_command} --scope src,../outside",
+        f"{meta_command} --scope /etc",
+        f"{meta_command} --scope :/",
+        f"{meta_command} --scope -x",
+        f"{meta_command} --scope src,",
+        f"{meta_command} --base main",
+        meta_command.replace(f'"{project.as_posix()}" --mode', f'"{base.as_posix()}" --mode'),
+        meta_command.replace(report_name, "CLAUDE-SECURITY-latest"),
+        meta_command.replace(run_dir, f"{base.as_posix()}/{report_name}/.claude-security-run"),
+        meta_command.replace(run_dir, f"{project.as_posix()}/src/../{report_name}/.claude-security-run"),
+        meta_command.replace(run_dir, report),
+        wait_command.replace(" 30", " 0"),
+        wait_command.replace(" 30", " 111"),
+        wait_command.replace(" 30", " -1"),
+        wait_command.replace(" 30", " 030"),
+        wait_command.replace(" 30", ""),
+        f"{wait_command} 60",
+        save_command.replace(result_file, "tasks/result.output"),
+        save_command.replace(result_file, f"{base.as_posix()}/x/../result.output"),
+        render_command.replace(f'--products-dir "{report}"', ""),
+        render_command.replace(f'--products-dir "{report}"', f'--products-dir "{project.as_posix()}"'),
+        render_command.replace(f'--products-dir "{report}"', f'--products-dir "{run_dir}"'),
+        f"{render_command} --stop other",
+        f"{render_command} --stop failed --stop failed",
+        f'python3 "{scripts}/triage.py" "{run_dir}"',
+        f'python3 "{scripts}/patch_artifacts.py" "{run_dir}"',
+        f'cp x "{scripts}/save_result.py"',
+    ]
+    for command in rejected:
+        assert_denied(scan(command), ".claude 管理檔")
+
+    # 專案內偽造的腳本路徑不含 .claude，因此以 strict 確認不會取得放行
+    set_policy("strict", enabled)
+    fake_scripts = f"{project.as_posix()}/claude-security/0.13.1/scripts"
+    for command in (
+        f'bash "{fake_scripts}/keep-waiting.sh" 30',
+        mkdir_command.replace("-p ", ""),
+        mkdir_command.replace("20261223", "2026122"),
+        mkdir_command.replace(report_name, f"src/{report_name}"),
+        f"{mkdir_command} other",
+        f"{mkdir_command}; id",
+        f"{date_command}; id",
+        f"{date_command} -s 2020-01-01",
+        "date -s 2020-01-01",
+    ):
+        assert_denied(scan(command), "strict 模式禁止一般 Bash")
+    # 相對路徑以目前目錄解析，不在專案根目錄時不得放行
+    assert_denied(scan(mkdir_command, cwd=project / "src"), "strict 模式禁止一般 Bash")
+
+    # 開啟後仍不得直接改寫 .claude 檔案或核准旗標
+    assert_denied(scan("cp x .claude/settings.json"), ".claude 管理檔")
+    assert_denied(
+        scan(f'{save_command} .claude/.plan_approved'), "核准旗標只能由人類"
+    )
+
+    # strict 的過期核准只剩 date 可執行
+    approve(age=3601)
+    assert_allowed(scan(date_command))
+    for command in (mkdir_command, *script_commands):
+        assert_denied(scan(command), "人類核准已超過 60 分鐘")
+
+    # 報告目錄不在計畫範圍；keep-waiting 不寫檔，因此不受範圍影響
+    write_plan("- `src/`\n")
+    approve()
+    for command in (mkdir_command, meta_command, save_command, render_command):
+        assert_denied(scan(command), "報告目錄不在計畫允許修改範圍")
+    assert_allowed(scan(wait_command))
+
+    # 沒有計畫時只有 date 可執行
+    plan.unlink()
+    for mode in ("strict", "standard", "light"):
+        set_policy(mode, enabled)
+        assert_allowed(scan(date_command))
+        for command in (mkdir_command, *script_commands):
+            assert_denied(scan(command), "找不到拆解文件")
+
+    # 報告目錄是指向專案外的連結：不得藉此寫入或刪除其他位置
+    write_plan(good_scope)
+    outside = base / "outside"
+    (outside / ".claude-security-run").mkdir(parents=True)
+    link = project / report_name
+    try:
+        link.symlink_to(outside, target_is_directory=True)
+    except OSError:
+        # Windows 未開啟開發人員模式時不能建立符號連結，改用不需權限的 junction
+        import _winapi
+        _winapi.CreateJunction(str(outside), str(link))
+    set_policy("standard", enabled)
+    for command in (meta_command, save_command, render_command):
+        assert_denied(scan(command), ".claude 管理檔")
+
 for mode in ("harness", "integrated-harness"):
     for name in ("block_dangerous_commands.py", "block_secrets.py", "plan_gate.py"):
         legacy = (root / mode / ".claude/hooks" / name).read_text()

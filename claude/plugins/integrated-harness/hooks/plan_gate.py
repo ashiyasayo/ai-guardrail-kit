@@ -25,6 +25,18 @@ APPROVAL_MODE_PATTERN = re.compile(
 STRICT_BASH_ALLOWLIST_HEADER = "## Strict Bash 測試與建置 Allowlist"
 PRE_PLAN_SKILL_ALLOWLIST_HEADER = "## 計畫前可載入技能 Allowlist"
 PRE_PLAN_MCP_ALLOWLIST_HEADER = "## 計畫前可用唯讀 MCP 工具 Allowlist"
+TRUSTED_WORKFLOW_ALLOWLIST_HEADER = "## 受信任外掛流程 Allowlist"
+# 每個流程的命令格式都寫在程式內逐項驗證，因此只接受已支援的名稱，不開放自訂。
+CLAUDE_SECURITY_SCAN = "claude-security:scan"
+SUPPORTED_TRUSTED_WORKFLOWS = {CLAUDE_SECURITY_SCAN}
+SCAN_PLUGIN_PARTS = (".claude", "plugins", "cache", "claude-plugins-official", "claude-security")
+SCAN_DATE_COMMAND = "date -u +%Y%m%d-%H%M%S"
+SCAN_REPORT_DIR_PATTERN = re.compile(r"CLAUDE-SECURITY-[0-9]{8}-[0-9]{6}")
+SCAN_RUN_DIR_NAME = ".claude-security-run"
+SCAN_WAIT_SECONDS_PATTERN = re.compile(r"[1-9][0-9]{0,2}")
+PLUGIN_VERSION_PATTERN = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+# 引號內外一律拒絕，寧可誤擋含這些字元的路徑，也不自行重做 shell 的引號判斷。
+SCAN_FORBIDDEN_CHARS_PATTERN = re.compile(r"[;&|<>`$\n\r\0*?\[\]{}]")
 SKILL_NAME_PATTERN = re.compile(r"[A-Za-z0-9_.:-]+")
 # MCP 工具名稱由伺服器自訂，`get_`／`search_` 前綴不保證唯讀，因此只接受人類逐項列出的
 # 完整名稱（mcp__<server>__<tool>），不支援萬用字元。
@@ -476,6 +488,148 @@ def is_policy_allowed_mcp_tool(tool: object, root: str) -> bool:
     )
 
 
+def parse_trusted_workflow_allowlist(root: str) -> set[str]:
+    """讀取人類開啟的受信任外掛流程；任何異常一律回傳空集合（fail closed）。"""
+    try:
+        with open(resolve_policy_path(root), encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    except (OSError, UnicodeDecodeError):
+        return set()
+    try:
+        start = lines.index(TRUSTED_WORKFLOW_ALLOWLIST_HEADER) + 1
+    except ValueError:
+        return set()
+    workflows: set[str] = set()
+    for line in lines[start:]:
+        if line.startswith("## "):
+            break
+        if not line.strip():
+            continue
+        match = POLICY_LIST_ITEM_PATTERN.fullmatch(line)
+        if not match or match.group(1) not in SUPPORTED_TRUSTED_WORKFLOWS:
+            return set()
+        workflows.add(match.group(1))
+    return workflows
+
+
+def _same_path(left: str, right: str) -> bool:
+    return os.path.normcase(left) == os.path.normcase(right)
+
+
+def _literal_path(raw: str, base: str) -> str:
+    """將命令中的路徑轉為絕對路徑；含 `..`、UNC 或空白值時回傳空字串。"""
+    path = raw.replace("\\", "/") if os.name == "nt" else raw
+    if not path or path.startswith("//") or ".." in path.split("/"):
+        return ""
+    if os.name == "nt":
+        # Git Bash 的 pwd 會印出 /c/...，傳給 Windows 版 Python 時等同 C:/...
+        path = re.sub(r"^/([A-Za-z])(?=/|$)", r"\1:", path)
+    return os.path.normpath(os.path.join(base, path))
+
+
+def _scan_run_dir(raw: str, base: str, root_real: str) -> str:
+    """驗證報告執行目錄並回傳真實路徑；不合格時回傳空字串。"""
+    path = _literal_path(raw, base)
+    report_name = os.path.basename(os.path.dirname(path))
+    if not SCAN_REPORT_DIR_PATTERN.fullmatch(report_name):
+        return ""
+    expected = os.path.join(root_real, report_name, SCAN_RUN_DIR_NAME)
+    # 真實路徑必須等於預期位置：報告目錄若是連結，寫入與清除會落在其他地方
+    return expected if _same_path(os.path.realpath(path), expected) else ""
+
+
+def _scan_script_name(raw: str, base: str) -> str:
+    """腳本位於官方 marketplace 快取的 Claude Security 版本目錄時回傳檔名，否則回傳空字串。"""
+    path = _literal_path(raw, base)
+    scripts_dir, name = os.path.split(path)
+    version = os.path.basename(os.path.dirname(scripts_dir))
+    if not PLUGIN_VERSION_PATTERN.fullmatch(version):
+        return ""
+    home = os.path.realpath(os.environ.get("HOME") or os.path.expanduser("~"))
+    expected = os.path.join(home, *SCAN_PLUGIN_PARTS, version, "scripts", name)
+    if not os.path.isfile(expected) or not _same_path(os.path.realpath(path), expected):
+        return ""
+    return name
+
+
+def _option_pairs(args: list[str], allowed: set[str]) -> Optional[dict[str, str]]:
+    """解析 `--name value` 組合；未知、重複或缺值的選項回傳 None。"""
+    if len(args) % 2:
+        return None
+    options: dict[str, str] = {}
+    for name, value in zip(args[::2], args[1::2]):
+        if name not in allowed or name in options:
+            return None
+        options[name] = value
+    return options
+
+
+def _valid_scan_scope(value: str, root_real: str) -> bool:
+    """scope 為逗號分隔的專案內相對路徑；開頭為 `-`、`:`、`~` 者另有語意，不接受。"""
+    for entry in value.split(","):
+        entry = entry.strip()
+        if not entry or entry[0] in "-:~/\\" or os.path.splitdrive(entry)[0]:
+            return False
+        path = _literal_path(entry, root_real)
+        if not path or not _is_within(os.path.realpath(path), root_real):
+            return False
+    return True
+
+
+def match_claude_security_scan(command: str, cwd: str, root: str) -> Optional[str]:
+    """比對完整掃描的固定命令；不符回傳 None，相符回傳須在計畫範圍內的目錄（無則為空字串）。"""
+    if SCAN_FORBIDDEN_CHARS_PATTERN.search(command):
+        return None
+    try:
+        tokens = shlex.split(command)
+    except ValueError:
+        return None
+    root_real = os.path.realpath(root)
+    base = os.path.realpath(cwd)
+    if tokens[:2] == ["mkdir", "-p"]:
+        return (_scan_run_dir(tokens[2], base, root_real) or None) if len(tokens) == 3 else None
+    if len(tokens) < 3:
+        return None
+
+    interpreter, args = tokens[0], tokens[2:]
+    script = _scan_script_name(tokens[1], base)
+    if interpreter == "bash":
+        valid = (
+            script == "keep-waiting.sh" and len(args) == 1
+            and SCAN_WAIT_SECONDS_PATTERN.fullmatch(args[0]) and int(args[0]) <= 110
+        )
+        return "" if valid else None
+    if interpreter not in {"python3", "python"}:
+        return None
+
+    if script == "save_result.py" and len(args) == 2:
+        # 輸出檔只供腳本讀取，位置由 Claude Code 決定，因此只要求字面絕對路徑
+        source = _literal_path(args[0], "")
+        return (_scan_run_dir(args[1], base, root_real) or None) if os.path.isabs(source) else None
+    if script == "write_scan_meta.py" and len(args) >= 2:
+        options = _option_pairs(args[2:], {"--mode", "--effort", "--scope"})
+        if (
+            options is None or options.get("--mode") != "scan"
+            or options.get("--effort") not in {"low", "medium", "high"}
+            or ("--scope" in options and not _valid_scan_scope(options["--scope"], root_real))
+        ):
+            return None
+        scan_root = _literal_path(args[1], base)
+        if not scan_root or not _same_path(os.path.realpath(scan_root), root_real):
+            return None
+        return _scan_run_dir(args[0], base, root_real) or None
+    if script == "render_report.py" and args:
+        options = _option_pairs(args[1:], {"--products-dir", "--stop"})
+        run_dir = _scan_run_dir(args[0], base, root_real)
+        if options is None or not run_dir or options.get("--stop", "failed") not in {"failed", "stopped"}:
+            return None
+        products = _literal_path(options.get("--products-dir", ""), base)
+        if not products or not _same_path(os.path.realpath(products), os.path.dirname(run_dir)):
+            return None
+        return run_dir
+    return None
+
+
 def check(data: dict) -> Optional[str]:
     """回傳攔截原因；None 表示放行。供 guard.py 匯入，不做任何 I/O。"""
     tool = data.get("tool_name", "")
@@ -498,13 +652,28 @@ def check(data: dict) -> Optional[str]:
             return "核准旗標只能由人類在自己的終端機操作，模型不得自我核准或撤銷。"
         if is_read_only_bash(command):
             return None
+        scan_dir = None
+        if CLAUDE_SECURITY_SCAN in parse_trusted_workflow_allowlist(root):
+            if command == SCAN_DATE_COMMAND:
+                # 計畫要先寫入以時間命名的報告目錄，因此取得時間不能反過來要求計畫
+                return None
+            scan_dir = match_claude_security_scan(command, data.get("cwd") or root, root)
         # strict 下的 git add／commit 改由 check_git_write 逐一比對範圍，
         # 才能提交範圍內位於 .claude/ 底下的檔案；其他模式與指令維持全面攔截。
         git_tokens = strict_git_write_tokens(command) if mode == "strict" else None
         # 管理目錄不得透過 Bash 寫入，避免 glob、別名與路徑變形繞過保護。
-        if git_tokens is None and CLAUDE_DIR_SEGMENT_PATTERN.search(command):
+        if scan_dir is None and git_tokens is None and CLAUDE_DIR_SEGMENT_PATTERN.search(command):
             return ".claude 管理檔只能由人類或受管制的檔案工具修改；不得透過 Bash 變更。"
-        if mode == "strict":
+        if scan_dir:
+            passed, reason, scopes = check_plan(root, mode)
+            if not passed:
+                return f"計畫閘門：{reason} 請先完成任務拆解。"
+            if mode != "light" and not target_in_scope(scan_dir, scopes):
+                return (
+                    "計畫閘門：Claude Security 報告目錄不在計畫允許修改範圍，"
+                    f"請加入 `{os.path.basename(os.path.dirname(scan_dir))}/`。"
+                )
+        if mode == "strict" and scan_dir is None:
             prefixes, reason = parse_strict_bash_allowlist(root)
             if reason or not strict_bash_allowed(command, root, prefixes):
                 detail = reason or "命令不在 strict 測試與建置 allowlist。"

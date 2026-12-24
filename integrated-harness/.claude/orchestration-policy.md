@@ -52,6 +52,10 @@ Bash、寫入、代理派工與工作流程仍各自受計畫、核准與上方 
 `mcp__codebase-memory-mcp__search_graph`；不要列入 `index_repository`、`delete_project`、
 `manage_adr` 這類會改變狀態的工具。列入只解除「計畫前呼叫」這一步，不構成授權。
 
+「受信任外掛流程 Allowlist」預設為空（關閉），目前只接受 `claude-security:scan`，出現其他
+項目時整份清單失效。開啟後只放行 Claude Security 完整掃描的固定命令；計畫、報告目錄的
+允許修改範圍與 `strict` 人工核准仍然有效。只在信任已安裝的外掛版本時開啟。
+
 ## Strict Bash 測試與建置 Allowlist
 
 - `bash tests/`
@@ -67,6 +71,8 @@ Bash、寫入、代理派工與工作流程仍各自受計畫、核准與上方 
 - `codex:security`
 
 ## 計畫前可用唯讀 MCP 工具 Allowlist
+
+## 受信任外掛流程 Allowlist
 
 ## 單位與技術堆疊
 
