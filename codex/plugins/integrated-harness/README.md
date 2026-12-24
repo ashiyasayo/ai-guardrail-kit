@@ -69,6 +69,13 @@ The allowlist is not a shell permission grant. Commands containing shell
 operators, redirections, command substitutions, or glob metacharacters are
 rejected before approval. Keep entries narrow and project-specific.
 
+If strict mode rejects a command, the diagnostic distinguishes unsupported
+commands (`COMMAND_NOT_ALLOWLISTED`), flags (`PARAMETER_NOT_ALLOWED`),
+values or combinations (`INVALID_PARAMETER_VALUE`), and paths
+(`PATH_OUTSIDE_PROJECT`, `SENSITIVE_PATH`). Shell syntax can also trigger
+`COMPOUND_COMMAND`, `PIPELINE_NOT_ALLOWED`, or `REDIRECTION_NOT_ALLOWED`.
+The diagnostic omits argument values and paths.
+
 ## Related Guardrails
 
 Before any approval decision, `integrated-harness` requires a valid
