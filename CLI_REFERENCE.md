@@ -9,6 +9,10 @@
 
 `select` 成功後以繁體中文與英文顯示已儲存的模式、版本及範圍，再說明目前專案是否套用這組設定。若有其他設定優先，驗證指令會指向實際套用的範圍。請在新對話用 `/hooks` 確認信任狀態。末尾保留 commit、封包 SHA-256 前 12 碼與快取資訊。
 
+`verify --diagnose` 通過本機檢查後，會列出目前模式登記的 Hook 及未涵蓋項目。
+`INFO` 說明防護邊界，`UNVERIFIED` 表示尚需在宿主確認。兩者都不代表診斷失敗。
+直接 MCP 呼叫的授權請參閱 [MCP 權限指引](MCP_SECURITY.md)。
+
 ## 互動命令模式
 
 在 Codex 或 Claude Code 的互動輸入列開頭加上 `!`，可直接執行 shell 命令，不必離開
@@ -370,7 +374,7 @@ Claude `integrated-harness` 的其他技能（例如 `claude-security:claude-sec
 管制。專案與個人層級都沒有政策檔時，plugin 版唯讀改用內附範本（預設 `strict`），不寫入
 專案。
 
-MCP 工具（例如 codebase-memory 的 `search_graph`）預設同樣要先完成拆解才能呼叫；人類可在
+Claude Code 的 integrated-harness 預設要求先完成拆解才能呼叫 MCP 工具（例如 codebase-memory 的 `search_graph`）。人類可在
 政策檔 `## 計畫前可用唯讀 MCP 工具 Allowlist` 逐項列出完整工具名稱，讓它們在拆解前呼叫：
 
 ```markdown

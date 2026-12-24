@@ -357,6 +357,10 @@ Local harness 安裝方式；新版 Copilot harness 的設定及相容性尚待�
 
 ## 日常使用與核准
 
+**MCP 防護範圍**　Codex 直接呼叫 MCP 工具不會經過本套件的 Shell 或檔案修改閘門。
+可用 `verify --diagnose` 查看目前模式的 Hook 設定，另依
+[MCP 權限指引](MCP_SECURITY.md)確認宿主與服務端的權限。
+
 Codex 的 harness 與 integrated-harness 可在計畫前執行 PowerShell 唯讀探索，例如
 Get-ChildItem -Name、Get-Content README.md -TotalCount 1、Test-Path README.md、
 Select-String -Pattern TODO -Path README.md。路徑限專案內的字面路徑，另允許

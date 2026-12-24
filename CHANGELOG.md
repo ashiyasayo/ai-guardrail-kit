@@ -8,6 +8,10 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Codex `verify --diagnose` 列出目前模式已設定的防護項目，並標明直接 MCP 呼叫、外部權限及宿主驗證的界線。新增跨平台 MCP 權限指引。
+
 ### Changed
 
 - Codex 的兩種 harness 模式支援更多 PowerShell 唯讀參數，包含 `Get-Content -Tail`、`-Raw`、`-Encoding`、`Select-String -Context` 及專案內的檔案與路徑查詢。參數名稱須直接書寫，不接受以引號包住的旗標。

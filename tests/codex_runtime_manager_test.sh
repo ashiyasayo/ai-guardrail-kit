@@ -12,6 +12,20 @@ m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 
 # 提示必須區分安裝與啟用，且含空白及單引號的路徑仍可直接複製執行。
 import contextlib
+for mode, slots in m.MODE_SLOTS.items():
+    output = io.StringIO()
+    with contextlib.redirect_stdout(output):
+        m.print_coverage({'mode':mode,'entrypoints':dict.fromkeys(slots)})
+    report = output.getvalue()
+    assert mode in report and '直接 MCP 呼叫' in report and 'Not covered' in report
+    assert 'UNVERIFIED' in report and '外部服務' in report
+    assert ('Plan gate' in report) == ('pretool.plan' in slots)
+    assert ('Secret checks' in report) == ('pretool.security' in slots)
+    assert ('Prompt PII' in report) == ('prompt.pii' in slots)
+    assert ('Session instructions' in report) == ('session.start' in slots)
+    assert ('Decomposition gate' in report) == ('pretool.decomposition' in slots)
+    assert ('Patch PII' in report) == ('pretool.pii' in slots)
+
 with tempfile.TemporaryDirectory(prefix="guardrail hints '") as hint_dir:
     old_home = os.environ.get('CODEX_HOME')
     os.environ['CODEX_HOME'] = hint_dir

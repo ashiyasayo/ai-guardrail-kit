@@ -1892,6 +1892,26 @@ def verify_selection(args: argparse.Namespace) -> None:
         raise _error("E_CACHE_CORRUPT", "selector mode does not match expectation")
 
 
+def print_coverage(identity: Mapping[str, Any]) -> None:
+    """只列出經驗證的模式入口，不讀取 MCP 設定、憑證或呼叫外部服務。"""
+    labels = {
+        "pretool.decomposition": "拆解閘門 / Decomposition gate",
+        "pretool.plan": "計畫閘門 / Plan gate",
+        "pretool.security": "明文機密檢查 / Secret checks",
+        "pretool.pii": "補丁個資遮罩 / Patch PII masking",
+        "prompt.pii": "提示個資檢查 / Prompt PII checks",
+        "session.start": "工作階段指引 / Session instructions",
+    }
+    print(f"已設定的防護範圍 / Configured coverage ({identity['mode']})")
+    for slot, label in labels.items():
+        if slot in identity["entrypoints"]:
+            print(f"  {slot}  {label}")
+    print("工具事件限於 / Tool events only: Bash, exec_command, apply_patch")
+    print("[INFO] 直接 MCP 呼叫不在本套件防護範圍 / Direct MCP calls: Not covered")
+    print("[INFO] 外部服務權限由宿主與服務管理 / External permissions depend on the host and service")
+    print("[UNVERIFIED] 宿主信任、實際執行與沙箱權限 / Host trust, execution and sandbox permissions")
+
+
 def diagnose_selection(args: argparse.Namespace) -> None:
     """只讀診斷接線與有效 selector；不把本機檢查冒充宿主信任或執行證據。"""
     store = RuntimeStore(codex_home())
@@ -1938,8 +1958,7 @@ def diagnose_selection(args: argparse.Namespace) -> None:
         if matcher != expected_matcher:
             raise _error("E_HOOK_WIRING", "outdated matcher; reinstall loader and review /hooks: " + slot)
     print("已檢查快取、有效模式、載入器與 Hook 接線 / PASS: cache, effective selector, loader files and hook wiring")
-    print("尚未確認宿主政策與信任狀態，請檢查 /hooks / UNVERIFIED: host hooks feature, managed-only policy and exact-definition trust; review /hooks in the target client")
-    print("尚未確認 Hook 實際執行與沙箱權限 / UNVERIFIED: actual host invocation and sandbox permissions; run the opt-in Codex integration test")
+    print_coverage(effective)
     print("計畫草稿位置如下，安裝及受保護設定須由人類終端機或平台授權 / Plan drafts: .codex/guardrail/plan/decomposition.md; installation and protected .codex settings require a human terminal or platform approval")
 
 
