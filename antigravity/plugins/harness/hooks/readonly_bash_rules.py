@@ -362,10 +362,14 @@ _PS_VALUES = {
 
 
 def _powershell_error(command, name, cwd, root):
-    # 僅在 -Filter 的值接受萬用字元，其他參數仍逐一檢查。
-    if not re.fullmatch(r"""[\w.-]+(?:[ \t]+(?:[\w./:\\*?-]+|'[\w./:\\ *?-]+'|"[\w./:\\ *?-]+"))*[ \t]*""", command):
+    # 搜尋文字可含不成對的括號，但只能放在完整引號內。路徑仍由 _path_error 驗證。
+    quoted = r"[\w./:\\ *?-]+"
+    if name == "select-string":
+        quoted = r"[\w./:\\ *?\[\](){}#@=+-]+"
+    if not re.fullmatch(rf"""[\w.-]+(?:[ \t]+(?:[\w./:\\*?-]+|'{quoted}'|"{quoted}"))*[ \t]*""", command):
         return "INVALID_PARAMETER_VALUE"
-    args = [token.strip("'\"") for token in shlex.split(command, posix=False)[1:]]
+    raw_args = shlex.split(command, posix=False)[1:]
+    args = [token.strip("'\"") for token in raw_args]
     if name == "get-location":
         return "PARAMETER_NOT_ALLOWED" if args else None
     if name == "get-alias":
@@ -383,10 +387,13 @@ def _powershell_error(command, name, cwd, root):
     values = _PS_VALUES.get(name, set()) | {"-path", "-literalpath"}
     seen = set()
     path = pattern = None
-    tokens = iter(args)
-    for token in tokens:
+    pattern_quoted = False
+    tokens = iter(zip(raw_args, args))
+    for raw, token in tokens:
         flag = token.lower()
         if flag.startswith("-"):
+            if name == "select-string" and raw != token:
+                return "INVALID_PARAMETER_VALUE"
             if flag not in switches and flag not in values:
                 return "PARAMETER_NOT_ALLOWED"
             if flag in seen:
@@ -394,7 +401,7 @@ def _powershell_error(command, name, cwd, root):
             seen.add(flag)
             if flag in switches:
                 continue
-            token = next(tokens, None)
+            raw, token = next(tokens, (None, None))
             if not token or token.startswith("-"):
                 return "INVALID_PARAMETER_VALUE"
             if flag == "-filter":
@@ -411,12 +418,11 @@ def _powershell_error(command, name, cwd, root):
                 if not re.fullmatch(r"[0-9]{1,7}", token):
                     return "INVALID_PARAMETER_VALUE"
                 continue
-        if "*" in token or "?" in token:
-            return "INVALID_PARAMETER_VALUE"
         if flag == "-pattern" or (name == "select-string" and pattern is None and not flag.startswith("-")):
             if pattern is not None:
                 return "INVALID_PARAMETER_VALUE"
             pattern = token
+            pattern_quoted = raw != token
         elif path is None:
             path = token
         else:
@@ -425,6 +431,10 @@ def _powershell_error(command, name, cwd, root):
         return "INVALID_PARAMETER_VALUE"
     if (name == "select-string" and not pattern) or (path is None and name != "get-childitem"):
         return "INVALID_PARAMETER_VALUE"
+    # -SimpleMatch 可以排在 -Pattern 後方，取得完整參數後才能決定搜尋模式。
+    if pattern and not (pattern_quoted and "-simplematch" in seen):
+        if not re.fullmatch(r"[\w./:\\ -]+", pattern):
+            return "INVALID_PARAMETER_VALUE"
     return _path_error(path or ".", cwd, root, skill=name == "get-content")
 
 

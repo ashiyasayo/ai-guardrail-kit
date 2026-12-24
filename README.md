@@ -367,6 +367,9 @@ PowerShell 可用 `Test-Path -LiteralPath README.md -PathType Leaf` 判斷檔案
 也可指定 `Container` 或 `Any`。`Get-ChildItem -File -Filter '*.md'` 可篩選檔案，
 查詢目錄則改用 `-Directory`。只有 `-Filter` 的檔名可包含 `*` 或 `?`，不能帶路徑。
 `Select-String` 須指定檔案及搜尋字串，可搭配 `-Quiet`、`-List`、`-CaseSensitive`。
+使用 `-SimpleMatch` 時，單引號或雙引號內的搜尋文字可包含不成對的括號及字面上的
+`*`、`?` 等符號，例如 `Select-String -LiteralPath README.md -Pattern '[' -SimpleMatch -List`。
+此規則僅適用於搜尋文字，路徑限制維持不變。
 `Get-Alias -Definition Get-ChildItem` 可依單一指令名稱查詢別名。
 
 
