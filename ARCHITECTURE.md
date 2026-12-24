@@ -144,8 +144,9 @@ hook 上一層目錄的內附範本：plugin 版即 plugin 內附範本，copy-i
 「計畫前可用唯讀 MCP 工具 Allowlist」沿用同一設計：MCP 工具名稱由第三方伺服器自訂，
 唯讀與否只能由人類判斷，因此不在 `PRE_PLAN_SAFE_TOOLS` 寫死任何伺服器名稱，也不接受
 萬用字元（`get_*` 前綴不保證唯讀）。格式限制為完整 `mcp__<server>__<tool>`，使內建工具
-（`Write`、`Bash`）無法藉此清單放行。此清單只存在於 Claude：Codex 的 PreToolUse 只派送
-Bash／apply_patch；Antigravity 以 `PRE_PLAN_SAFE_TOOLS` 精確列出隨附的唯讀工具；Copilot
+（`Write`、`Bash`）無法藉此清單放行。此清單只存在於 Claude。本套件的 Codex PreToolUse
+只比對 `Bash`、`exec_command` 與 `apply_patch`。診斷依有效 runtime 的入口列出設定範圍，
+不探測外部服務。Antigravity 以 `PRE_PLAN_SAFE_TOOLS` 精確列出隨附的唯讀工具；Copilot
 沒有 integrated-harness。
 
 「受信任外掛流程 Allowlist」由人類決定是否開啟，命令格式則寫在 `plan_gate.py`：這些命令會

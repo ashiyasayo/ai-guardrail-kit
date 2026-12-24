@@ -357,6 +357,10 @@ Local harness 安裝方式；新版 Copilot harness 的設定及相容性尚待�
 
 ## 日常使用與核准
 
+**MCP 防護範圍**　Codex 直接呼叫 MCP 工具不會經過本套件的 Shell 或檔案修改閘門。
+可用 `verify --diagnose` 查看目前模式的 Hook 設定，另依
+[MCP 權限指引](MCP_SECURITY.md)確認宿主與服務端的權限。
+
 Codex 的 harness 與 integrated-harness 可在計畫前執行 PowerShell 唯讀探索，例如
 Get-ChildItem -Name、Get-Content README.md -TotalCount 1、Test-Path README.md、
 Select-String -Pattern TODO -Path README.md。路徑限專案內的字面路徑，另允許
@@ -371,6 +375,11 @@ PowerShell 可用 `Test-Path -LiteralPath README.md -PathType Leaf` 判斷檔案
 `*`、`?` 等符號，例如 `Select-String -LiteralPath README.md -Pattern '[' -SimpleMatch -List`。
 此規則僅適用於搜尋文字，路徑限制維持不變。
 `Get-Alias -Definition Get-ChildItem` 可依單一指令名稱查詢別名。
+
+專案內的字面路徑也支援 `Get-Item`、`Resolve-Path -Relative` 和 `Test-Path -IsValid`。
+`Get-Content` 可選用 `-Raw`、`-Tail`、`-TotalCount` 其中一種，並可搭配
+`-Encoding UTF8`。`Select-String` 支援 `-AllMatches`、`-NoEmphasis` 和單一行數的
+`-Context`（0 至 999）。實際可用參數仍取決於 PowerShell 版本。
 
 
 任何模式若要求人工核准，AI 必須顯示可直接複製的完整核准命令，填入實際直譯器、

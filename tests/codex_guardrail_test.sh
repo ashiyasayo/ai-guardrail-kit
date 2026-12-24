@@ -36,6 +36,25 @@ def load_module(name):
 
 protocol = load_module("hook_protocol")
 security = load_module("security_checks")
+readonly = load_module("readonly_bash_rules")
+def ps_error(command):
+    return readonly.codex_read_error({'cwd':str(root),'tool_input':{'shell':'pwsh','command':command}},root)
+
+for cmd in (
+    "Get-Item -LiteralPath '測試 資料/說明.md'", "gi README.md", "Resolve-Path -Relative README.md",
+    "rvpa -LiteralPath .", "Get-Content -Raw -Encoding UTF8 README.md", "gc README.md -Tail 4",
+    "Test-Path -IsValid README.md", "sls -Context 2 -AllMatches -NoEmphasis TODO README.md",
+    "git status --short", "rg -n TODO README.md",
+):
+    assert ps_error(cmd) is None,cmd
+for cmd in (
+    "gi .env", "rvpa ../private", "Get-Item -Stream data README.md", "Get-ChildItem -Hidden",
+    "ls -Depth 1", "ls -Include *.md", "Get-Command -Name *", "Measure-Object -Property x",
+    "gc -Tail -1 README.md", "gc README.md -Raw -TotalCount 1", "gc README.md -Tail 1 -TotalCount 2",
+    "gc README.md -Encoding Unknown", "sls -Context -1 word README.md", "gc -Raw .ssh/id_rsa",
+    "Test-Path Env:SECRET -IsValid", "git status --short > out", "rg --pre tool word README.md",
+):
+    assert ps_error(cmd) is not None,cmd
 fixtures = root / "tests" / "fixtures" / "codex"
 
 for python_file in (root / "shared" / "codex").glob("*.py"):
@@ -447,6 +466,7 @@ with tempfile.TemporaryDirectory() as td:
             "Select-String -Quiet -Pattern word -LiteralPath README.md -SimpleMatch",
             "sls -List -CaseSensitive word README.md", "Get-Alias -Name ls",
             "Select-String -List -Quiet -Path README.md -Pattern word",
+            "Get-Content README.md -Raw -Encoding UTF8", "Get-Item README.md", "Resolve-Path -Relative .",
             "sls -SimpleMatch 'C++' README.md", "sls -simplematch -Pattern 'a*b?' -Path README.md",
         ):
             assert run(gate, event(project, "Bash", {"command": command, "shell": "pwsh"})) is None, command

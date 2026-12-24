@@ -28,6 +28,12 @@ def deny(data, mode='harness'):
 with tempfile.TemporaryDirectory() as tmp:
     base=Path(tmp).resolve(); project=base/'project'; project.mkdir()
     os.environ['CODEX_HOME']=str(base/'home/.codex')
+    result=subprocess.run([sys.executable,str(root/'shared/codex/approval.py'),'--project',str(project),
+                           '--mode','harness','--command','fixture-only'],text=True,capture_output=True,encoding='utf-8')
+    assert result.returncode==0 and '一次' in result.stdout and 'Approved for one' in result.stdout,result
+    assert json.JSONDecoder().raw_decode(result.stdout)[0]['input']['command']=='fixture-only'
+    assert run(event(project,'fixture-only')) is None
+    deny(event(project,'fixture-only'))
     data=event(project)
     mode='harness'
     digest, _=approval.operation(data, project, mode)

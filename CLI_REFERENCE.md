@@ -3,9 +3,15 @@
 本專案提供四種互斥模式：`decomposition-gate`、`sensitive-data-guard`、
 `harness`、`integrated-harness`。同一平台、同一專案只能啟用一種。
 
-`install-loader` 與 `verify` 成功後會列出設定狀態、下一步指令與新 thread／`/hooks` 信任提醒；`verify --no-managed-mode` 會提示重新設定模式。Windows 指令使用 PowerShell 語法；未指定發布 commit 的選擇指令明確標示為範本。
+`install-loader` 與 `verify` 成功後會以中英雙語列出設定狀態、下一步指令與新對話的 `/hooks` 信任提醒。`verify --no-managed-mode` 僅確認指定範圍已移除，不會要求重新啟用。Windows 指令使用 PowerShell 語法；未指定發布 commit 的選擇指令明確標示為範本。
 
 提示會區分指定 scope 與目前有效模式；移除驗證不建議重新啟用，診斷成功不重複要求診斷。模式選擇成功會列出驗證步驟；驗證失敗保留非零結束碼並列出修復方向與重試指令。輸出標示指令使用 PowerShell 或 POSIX shell。
+
+`select` 成功後以繁體中文與英文顯示已儲存的模式、版本及範圍，再說明目前專案是否套用這組設定。若有其他設定優先，驗證指令會指向實際套用的範圍。請在新對話用 `/hooks` 確認信任狀態。末尾保留 commit、封包 SHA-256 前 12 碼與快取資訊。
+
+`verify --diagnose` 通過本機檢查後，會列出目前模式登記的 Hook 及未涵蓋項目。
+`INFO` 說明防護邊界，`UNVERIFIED` 表示尚需在宿主確認。兩者都不代表診斷失敗。
+直接 MCP 呼叫的授權請參閱 [MCP 權限指引](MCP_SECURITY.md)。
 
 ## 互動命令模式
 
@@ -368,7 +374,7 @@ Claude `integrated-harness` 的其他技能（例如 `claude-security:claude-sec
 管制。專案與個人層級都沒有政策檔時，plugin 版唯讀改用內附範本（預設 `strict`），不寫入
 專案。
 
-MCP 工具（例如 codebase-memory 的 `search_graph`）預設同樣要先完成拆解才能呼叫；人類可在
+Claude Code 的 integrated-harness 預設要求先完成拆解才能呼叫 MCP 工具（例如 codebase-memory 的 `search_graph`）。人類可在
 政策檔 `## 計畫前可用唯讀 MCP 工具 Allowlist` 逐項列出完整工具名稱，讓它們在拆解前呼叫：
 
 ```markdown
