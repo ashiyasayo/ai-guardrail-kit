@@ -148,6 +148,12 @@ hook 上一層目錄的內附範本：plugin 版即 plugin 內附範本，copy-i
 Bash／apply_patch；Antigravity 以 `PRE_PLAN_SAFE_TOOLS` 精確列出隨附的唯讀工具；Copilot
 沒有 integrated-harness。
 
+「受信任外掛流程 Allowlist」由人類決定是否開啟，命令格式則寫在 `plan_gate.py`：這些命令會
+執行 `~/.claude` 底下的腳本，若讓政策檔自訂前綴，任何附加參數都會一併放行。相符時只略過
+`.claude` 路徑段與 strict allowlist 兩項檢查，之後仍進入計畫、範圍與核准流程。此清單只存在於
+Claude `integrated-harness`：Claude `harness` 沒有 `.claude` 路徑段規則，Claude Security 也不是
+Codex、Copilot 或 Antigravity 的外掛。
+
 `## 允許修改範圍` 解析以任何 Markdown 標題作為段落結束（`MARKDOWN_HEADING_PATTERN`），
 而非只認 `## `：範圍是放行清單，遇到子標題提前結束只會讓範圍更小，不會因格式而整份
 失效或意外擴大。Claude 兩份與 Antigravity 的 `parse_scopes()` 採相同規則。

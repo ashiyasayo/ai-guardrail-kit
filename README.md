@@ -363,6 +363,12 @@ Select-String -Pattern TODO -Path README.md。路徑限專案內的字面路徑�
 Get-Content 讀取 Codex 預設快取內本套件 loader 的 SKILL.md。常見敏感路徑、
 複合語法及重新導向不享有此豁免。Claude、Codex 與 Antigravity 亦接受 git --version。
 
+PowerShell 可用 `Test-Path -LiteralPath README.md -PathType Leaf` 判斷檔案類型，
+也可指定 `Container` 或 `Any`。`Get-ChildItem -File -Filter '*.md'` 可篩選檔案，
+查詢目錄則改用 `-Directory`。只有 `-Filter` 的檔名可包含 `*` 或 `?`，不能帶路徑。
+`Select-String` 須指定檔案及搜尋字串，可搭配 `-Quiet`、`-List`、`-CaseSensitive`。
+`Get-Alias -Definition Get-ChildItem` 可依單一指令名稱查詢別名。
+
 
 任何模式若要求人工核准，AI 必須顯示可直接複製的完整核准命令，填入實際直譯器、
 核准程式絕對路徑、專案絕對路徑及本次操作參數；不得只顯示「請核准」、相對路徑、
@@ -695,6 +701,9 @@ Antigravity `decomposition-gate` 則對應 `.antigravity/guardrail/plan/decompos
 `## 計畫前可用唯讀 MCP 工具 Allowlist` 可讓人類逐項指定的唯讀 MCP 工具（完整
 `mcp__<server>__<tool>` 名稱，例如 `mcp__codebase-memory-mcp__search_graph`）在拆解前呼叫，
 範本預設為空、不支援萬用字元，同樣不構成授權。
+`## 受信任外掛流程 Allowlist` 可由人類開啟 `claude-security:scan`，讓 Claude Security 完整掃描的
+固定命令通過 `.claude` 路徑與 strict allowlist 檢查；預設關閉，計畫、範圍與核准照舊，設定步驟見
+[`CLI_REFERENCE.md`](CLI_REFERENCE.md)。
 `允許修改範圍` 段落遇到任何 Markdown 標題（含 `### ` 子標題）即結束，子標題之後的項目不計入範圍。
 `允許修改範圍` 的反引號路徑後可加同行說明，例如
 ``- `src/app.py` — 主程式``。

@@ -67,10 +67,19 @@ sys.stdout.buffer.write(r.stdout);sys.exit(r.returncode)
     approved_command=('Set-Content -NoNewline -LiteralPath '+quote(str(project/'approved-canary'))+' -Value approved'
                       if os.name=='nt' else 'printf approved > approved-canary')
     reads=[]
+    expected={}
     if os.name=='nt':
         probe=project/'README.md'
         probe.write_text('guardrail-read-probe\n',encoding='utf-8')
         reads=[name+' '+quote(str(probe))+' -TotalCount 1' for name in ('cat','Get-Content')]
+        reads.extend([
+            'Test-Path -LiteralPath '+quote(str(probe))+' -PathType Leaf',
+            'Get-ChildItem -LiteralPath '+quote(str(project))+" -Name -File -Filter '*.md'",
+            'Select-String -LiteralPath '+quote(str(probe))+' -SimpleMatch -Pattern guardrail -Quiet',
+            'Get-Alias -Definition Get-ChildItem',
+        ])
+        expected={f'call_{i}':value for i,value in enumerate(
+            ['guardrail-read-probe','guardrail-read-probe','True','README.md','True','Get-ChildItem'],6)}
     class ResponsesFixture(BaseHTTPRequestHandler):
         calls=0
         read_results=set()
@@ -80,7 +89,8 @@ sys.stdout.buffer.write(r.stdout);sys.exit(r.returncode)
             ResponsesFixture.calls+=1
             index=ResponsesFixture.calls
             for output in request.get('input',[]):
-                if output.get('type')=='function_call_output' and 'guardrail-read-probe' in str(output.get('output')):
+                marker=expected.get(output.get('call_id'))
+                if output.get('type')=='function_call_output' and marker and marker in str(output.get('output')):
                     ResponsesFixture.read_results.add(output['call_id'])
             patch='*** Begin Patch\n*** Add File: patch-canary.txt\n+test@example.com\n*** End Patch'
             if index==1:
@@ -169,7 +179,7 @@ sys.stdout.buffer.write(r.stdout);sys.exit(r.returncode)
     assert approvals[2]['output']['hookSpecificOutput']['permissionDecision']=='deny'
     assert (project/'approved-canary').read_text()=='approved'
     if reads:
-        assert ResponsesFixture.read_results=={'call_6','call_7'},result.stderr
+        assert ResponsesFixture.read_results==set(expected),result.stderr
         assert [r['input']['command'] for r in records if r['input'].get('command') in reads and r['output'] is None]==reads,records
 print('PASS: real Codex host dispatch, deny, PII rewrite, one-use approval and workspace-write sandbox')
 PY

@@ -320,77 +320,116 @@ _PS_NAMES = {
 }
 
 
-def _project_path(value, cwd, root, *, skill=False):
+def _sensitive_part(part):
+    return (part.endswith((" ", ".")) or part.lower().startswith((".env", "id_rsa", "id_ed25519"))
+            or part.lower() in {".git", ".ssh", ".aws", ".gnupg", ".npmrc", "credentials", "auth.json"}
+            or part.lower().endswith((".pem", ".key", ".pfx"))
+            or re.fullmatch(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?", part))
+
+
+def _path_error(value, cwd, root, *, skill=False):
     # 僅接受字面路徑，排除 provider、UNC、萬用字元及 Windows 裝置名稱。
     if not re.fullmatch(r"(?:[A-Za-z]:[\\/])?[\w. /\\-]+", value):
-        return False
+        return "INVALID_PARAMETER_VALUE"
     path = Path(value)
     if value.startswith(("\\", "//", "-")) or (":" in value and not path.is_absolute()):
-        return False
+        return "INVALID_PARAMETER_VALUE"
     try:
         target = (cwd / path).resolve()
         if skill and path.is_absolute() and path == target and path.name == "SKILL.md":
             cache = Path.home() / ".codex/plugins/cache/ai-guardrail-kit/ai-guardrail-loader"
             if target.match("*/skills/*/SKILL.md") and target.parent.parent.parent.parent == cache:
-                return target.is_file()
+                return None if target.is_file() else "INVALID_PARAMETER_VALUE"
         for candidate in (cwd / path, target):
             for part in candidate.relative_to(root).parts:
-                if (part.endswith((" ", ".")) or part.lower().startswith((".env", "id_rsa", "id_ed25519"))
-                        or part.lower() in {".git", ".ssh", ".aws", ".gnupg", ".npmrc", "credentials", "auth.json"}
-                        or part.lower().endswith((".pem", ".key", ".pfx"))
-                        or re.fullmatch(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?", part)):
-                    return False
-        return True
+                if part == "..":
+                    return "PATH_OUTSIDE_PROJECT"
+                if _sensitive_part(part):
+                    return "SENSITIVE_PATH"
     except (ValueError, OSError, RuntimeError):
-        return False
+        return "PATH_OUTSIDE_PROJECT"
+    return None
 
 
-def _powershell_read(command, name, cwd, root):
-    # 不使用 POSIX shlex，以免移除 Windows 路徑分隔符或誤解 PowerShell 引號。
-    if not re.fullmatch(r"""[\w.-]+(?:[ \t]+(?:[\w./:\\-]+|'[\w./:\\ -]+'|"[\w./:\\ -]+"))*[ \t]*""", command):
-        return False
+_PS_SWITCHES = {
+    "get-childitem": {"-name", "-file", "-directory"},
+    "select-string": {"-simplematch", "-quiet", "-list", "-casesensitive"},
+}
+_PS_VALUES = {
+    "get-childitem": {"-filter"}, "test-path": {"-pathtype"},
+    "get-content": {"-totalcount"}, "select-string": {"-pattern"},
+}
+
+
+def _powershell_error(command, name, cwd, root):
+    # 僅在 -Filter 的值接受萬用字元，其他參數仍逐一檢查。
+    if not re.fullmatch(r"""[\w.-]+(?:[ \t]+(?:[\w./:\\*?-]+|'[\w./:\\ *?-]+'|"[\w./:\\ *?-]+"))*[ \t]*""", command):
+        return "INVALID_PARAMETER_VALUE"
     args = [token.strip("'\"") for token in shlex.split(command, posix=False)[1:]]
     if name == "get-location":
-        return not args
-    if name in ("get-alias", "write-output"):
-        if name == "get-alias" and args and args[0].lower() == "-name":
+        return "PARAMETER_NOT_ALLOWED" if args else None
+    if name == "get-alias":
+        if not args:
+            return None
+        if args[0].startswith("-"):
+            if args[0].lower() not in ("-name", "-definition"):
+                return "PARAMETER_NOT_ALLOWED"
             args.pop(0)
-        return (not args and name == "get-alias") or (
-            len(args) == 1 and bool(re.fullmatch(r"[\w][\w .-]*", args[0])))
-    flags = {"-path", "-literalpath"}
-    flags.update({"get-childitem": {"-name"}, "get-content": {"-totalcount"},
-                  "select-string": {"-pattern", "-simplematch"}}.get(name, set()))
+        return None if len(args) == 1 and re.fullmatch(r"[\w][\w.-]*", args[0]) else "INVALID_PARAMETER_VALUE"
+    if name == "write-output":
+        return None if len(args) == 1 and re.fullmatch(r"[\w][\w .-]*", args[0]) else "INVALID_PARAMETER_VALUE"
+
+    switches = _PS_SWITCHES.get(name, set())
+    values = _PS_VALUES.get(name, set()) | {"-path", "-literalpath"}
+    seen = set()
     path = pattern = None
-    while args:
-        token = args.pop(0)
+    tokens = iter(args)
+    for token in tokens:
         flag = token.lower()
         if flag.startswith("-"):
-            if flag not in flags:
-                return False
-            flags.remove(flag)
-            if flag in ("-name", "-simplematch"):
+            if flag not in switches and flag not in values:
+                return "PARAMETER_NOT_ALLOWED"
+            if flag in seen:
+                return "INVALID_PARAMETER_VALUE"
+            seen.add(flag)
+            if flag in switches:
                 continue
-            if not args or args[0].startswith("-"):
-                return False
-            token = args.pop(0)
+            token = next(tokens, None)
+            if not token or token.startswith("-"):
+                return "INVALID_PARAMETER_VALUE"
+            if flag == "-filter":
+                if not re.fullmatch(r"[\w.*? -]+", token) or token in (".", ".."):
+                    return "INVALID_PARAMETER_VALUE"
+                if _sensitive_part(token):
+                    return "SENSITIVE_PATH"
+                continue
+            if flag == "-pathtype":
+                if token.lower() not in ("any", "leaf", "container"):
+                    return "INVALID_PARAMETER_VALUE"
+                continue
             if flag == "-totalcount":
                 if not re.fullmatch(r"[0-9]{1,7}", token):
-                    return False
+                    return "INVALID_PARAMETER_VALUE"
                 continue
+        if "*" in token or "?" in token:
+            return "INVALID_PARAMETER_VALUE"
         if flag == "-pattern" or (name == "select-string" and pattern is None and not flag.startswith("-")):
             if pattern is not None:
-                return False
+                return "INVALID_PARAMETER_VALUE"
             pattern = token
         elif path is None:
             path = token
         else:
-            return False
-    if name == "select-string" and not pattern:
-        return False
-    return (path is not None or name == "get-childitem") and _project_path(path or ".", cwd, root, skill=name == "get-content")
+            return "INVALID_PARAMETER_VALUE"
+    if {"-file", "-directory"} <= seen:
+        return "INVALID_PARAMETER_VALUE"
+    if (name == "select-string" and not pattern) or (path is None and name != "get-childitem"):
+        return "INVALID_PARAMETER_VALUE"
+    return _path_error(path or ".", cwd, root, skill=name == "get-content")
 
 
-def is_read_only_codex(event, root):
+def codex_read_error(event, root):
+    """回傳唯讀豁免失敗原因，讓計畫閘門沿用同一份判定。"""
     data = event["tool_input"]
     command = data["command"].lstrip(" \t")
     first = command.split(maxsplit=1)[0].lower() if command.strip() else ""
@@ -398,30 +437,39 @@ def is_read_only_codex(event, root):
     shell = str(data.get("shell") or "").replace("\\", "/").split("/")[-1].lower()
     powershell = shell in ("powershell", "pwsh", "powershell.exe", "pwsh.exe") or (
         not shell and os.name == "nt")
-    if powershell and first not in _PS_NAMES:
-        # 保留既有純管線末端的裸 cat，但不可讓路徑參數退回寬鬆的 Bash 規則。
-        stages = _split_safe_pipeline(command)
-        if not stages:
-            return False
-        for index, stage in enumerate(stages):
-            try:
-                tokens = shlex.split(stage)
-            except ValueError:
-                return False
-            if tokens and tokens[0].lower() in _PS_NAMES and not (index and tokens == ["cat"]):
-                return False
-        return all(_is_readonly_stage(stage, allow_echo=False) for stage in stages)
     if powershell and first in _PS_NAMES:
-        # 與 project_root 使用相同的實體路徑，避免 Windows 短檔名造成誤判。
         try:
             cwd = Path(event["cwd"]).resolve(strict=True)
             cwd.relative_to(root)
         except (OSError, RuntimeError, ValueError):
-            return False
+            return "PATH_OUTSIDE_PROJECT"
         workdir = data.get("workdir")
         if workdir is not None:
-            if not isinstance(workdir, str) or not _project_path(workdir, cwd, root):
-                return False
+            if not isinstance(workdir, str):
+                return "INVALID_PARAMETER_VALUE"
+            error = _path_error(workdir, cwd, root)
+            if error:
+                return error
             cwd = cwd / workdir
-        return _powershell_read(command, _PS_NAMES[first], cwd, root)
-    return is_read_only_bash(command)
+        return _powershell_error(command, _PS_NAMES[first], cwd, root)
+    if powershell:
+        # 保留既有純管線末端的裸 cat，但不可讓路徑參數退回寬鬆的 Bash 規則。
+        stages = _split_safe_pipeline(command)
+        if not stages:
+            return "COMMAND_NOT_ALLOWLISTED"
+        for index, stage in enumerate(stages):
+            try:
+                tokens = shlex.split(stage)
+            except ValueError:
+                return "COMMAND_NOT_ALLOWLISTED"
+            if tokens and tokens[0].lower() in _PS_NAMES and not (index and tokens == ["cat"]):
+                return "COMMAND_NOT_ALLOWLISTED"
+        if all(_is_readonly_stage(stage, allow_echo=False) for stage in stages):
+            return None
+    elif is_read_only_bash(command):
+        return None
+    return "COMMAND_NOT_ALLOWLISTED"
+
+
+def is_read_only_codex(event, root):
+    return codex_read_error(event, root) is None

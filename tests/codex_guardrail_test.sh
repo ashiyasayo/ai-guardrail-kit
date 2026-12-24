@@ -440,6 +440,13 @@ with tempfile.TemporaryDirectory() as td:
             "type README.md", "gc README.md", "Test-Path README.md", "Get-Alias ls",
             "Write-Output 'safe message'", "git --version", "sls word README.md",
             "Select-String -Path README.md -Pattern word", "Get-Content skills/example/SKILL.md",
+            "Test-Path -LiteralPath README.md -PathType Leaf", "Test-Path -PathType Container .",
+            "Test-Path . -pathtype ANY", "Get-ChildItem -File", "Get-ChildItem -Filter README.md",
+            "Get-ChildItem -Filter README.md -File", "ls -File -Name -Filter '*.md' -LiteralPath .",
+            "gci -Directory -Filter src", "dir -Filter test?.py -File", "Get-Alias -Definition Get-ChildItem",
+            "Select-String -Quiet -Pattern word -LiteralPath README.md -SimpleMatch",
+            "sls -List -CaseSensitive word README.md", "Get-Alias -Name ls",
+            "Select-String -List -Quiet -Path README.md -Pattern word",
         ):
             assert run(gate, event(project, "Bash", {"command": command, "shell": "pwsh"})) is None, command
     for command in ("cat .env", "gc ../secret", "Get-Content .ssh/id_rsa", "ls -Force",
@@ -551,8 +558,27 @@ with tempfile.TemporaryDirectory() as td:
         "bash tests-prefix/evil.sh",
         *symlink_command,
     ):
-        reason = denied(ip, event(project, "Bash", {"command": command}), "strict 模式禁止非 allowlist 指令。")
-        assert "COMMAND_NOT_ALLOWLISTED" in reason and "Mode    : strict" in reason
+        reason = denied(ip, event(project, "Bash", {"command": command}), "Mode    : strict")
+        assert ("COMPOUND_COMMAND" if "&&" in command else "COMMAND_NOT_ALLOWLISTED") in reason
+        assert "Mode    : strict" in reason
+    for command, rule in (
+        ("pwd; pwd", "COMPOUND_COMMAND"), ("git status --short; Write-Output test", "COMPOUND_COMMAND"),
+        ("Get-Location | Out-String", "PIPELINE_NOT_ALLOWED"), ("pwd > out", "REDIRECTION_NOT_ALLOWED"),
+        ("Get-ChildItem -Recurse", "PARAMETER_NOT_ALLOWED"), ("ls -Force", "PARAMETER_NOT_ALLOWED"),
+        ("ls -FollowSymlink", "PARAMETER_NOT_ALLOWED"), ("ls -File -Directory", "INVALID_PARAMETER_VALUE"),
+        ("ls -Filter ../private", "INVALID_PARAMETER_VALUE"), ("ls -Filter *.md -Path *.md", "INVALID_PARAMETER_VALUE"),
+        ("ls -Filter .env", "SENSITIVE_PATH"), ("ls -Filter *.pem", "SENSITIVE_PATH"),
+        ("ls -Filter *.md -Filter *.txt", "INVALID_PARAMETER_VALUE"), ("Test-Path . -PathType Other", "INVALID_PARAMETER_VALUE"),
+        ("Get-Alias -Definition *", "INVALID_PARAMETER_VALUE"), ("Get-Alias -Name", "INVALID_PARAMETER_VALUE"),
+        ("sls -Quiet word .env", "SENSITIVE_PATH"), ("sls word ../private", "PATH_OUTSIDE_PROJECT"),
+        ("sls -Quiet word README.md -OutVariable x", "PARAMETER_NOT_ALLOWED"),
+        ("Remove-Item private", "COMMAND_NOT_ALLOWLISTED"), ("Set-Content private text", "COMMAND_NOT_ALLOWLISTED"),
+    ):
+        reason = denied(ip, event(project, "Bash", {"command": command, "shell": "pwsh"}), rule)
+        assert "Command : " + command.split()[0].rstrip(";") in reason
+        assert "private" not in reason and ".env" not in reason
+        if "-Recurse" in command:
+            assert "Parameter : -Recurse" in reason
     policy.unlink()
     approval_required(ip, event(project))
     # 專案與個人政策檔都不存在時，應唯讀回退至同捆 orchestration-policy.md（strict），
@@ -604,7 +630,7 @@ with tempfile.TemporaryDirectory() as td:
         "command -p rm -rf /",
     ):
         denied(security_guard, event(project, "Bash", {"command": bypassed}), "危險指令攔截：")
-        denied(ip, event(project, "Bash", {"command": bypassed}), "strict 模式禁止非 allowlist 指令。")
+        denied(ip, event(project, "Bash", {"command": bypassed}), "Mode    : strict")
 
     # Packaged runtime is the exact audited shared runtime.
     for plugin in ("decomposition-gate", "sensitive-data-guard", "harness", "integrated-harness"):

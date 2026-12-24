@@ -383,6 +383,34 @@ MCP 工具（例如 codebase-memory 的 `search_graph`）預設同樣要先完�
 （`Write`、`Bash` 等）或任一項格式不合格時整份清單失效。工具名稱由伺服器自訂，
 `get_`／`search_` 前綴不保證唯讀，只列入確認不會寫入、刪除或對外傳送的工具。範本預設為空。
 
+要在 Claude `integrated-harness` 下執行 Claude Security 完整掃描，由人類在政策檔加入：
+
+```markdown
+## 受信任外掛流程 Allowlist
+
+- `claude-security:scan`
+```
+
+目前只接受這一項，出現其他項目時整份清單失效；區段不存在或為空即關閉。開啟後放行：
+
+| 命令 | 條件 |
+|---|---|
+| `date -u +%Y%m%d-%H%M%S` | 完全相符；計畫前即可執行，用來決定報告目錄名稱 |
+| `mkdir -p CLAUDE-SECURITY-<日期>-<時間>/.claude-security-run` | 位於專案根目錄 |
+| `write_scan_meta.py` | `--mode scan`，`--effort` 為 `low`／`medium`／`high`，`--scope` 限專案內相對路徑 |
+| `keep-waiting.sh` | 只接受 1 到 110 秒 |
+| `save_result.py` | 只接受輸出檔絕對路徑與報告執行目錄 |
+| `render_report.py` | `--products-dir` 必須是該報告目錄，可加 `--stop failed` 或 `--stop stopped` |
+
+腳本必須位於 `~/.claude/plugins/cache/claude-plugins-official/claude-security/<版本>/scripts/`。
+命令串接、管線、重新導向、其他參數與其他腳本（掃描變更、分級、修補）仍會被攔截。
+
+除 `date` 外都要有有效計畫，且 `CLAUDE-SECURITY-<日期>-<時間>/` 要列入 `## 允許修改範圍`
+（`light` 不檢查範圍）；`strict` 另需人工核准。建議先執行 `date`，將報告目錄寫入計畫後再核准，
+掃描期間不要修改計畫。核准有效 60 分鐘，掃描超過時間須重新核准同一份計畫。
+`GIT_TERMINAL_PROMPT=0 git …` 在 `strict` 仍會被攔截，請在要求掃描時直接指定範圍與強度。
+首次使用請先在測試專案以 `low` 驗證。
+
 `## 允許修改範圍` 段落遇到任何 Markdown 標題（含 `### ` 子標題）即結束；子標題之後的
 清單項目不計入範圍。需要補充範圍時，直接在同一段落追加清單項目。
 
