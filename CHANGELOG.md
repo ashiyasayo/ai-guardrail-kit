@@ -8,6 +8,10 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- Codex `select` 成功訊息改用繁體中文與英文，分開顯示已儲存的設定、專案套用狀態與 Hook 驗證步驟。版本雜湊與快取資訊移至末尾。
+
 ## [0.22.1] - 2026-12-24
 
 ### Fixed

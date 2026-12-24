@@ -1950,10 +1950,43 @@ def setup_command(*arguments: str) -> str:
     return shlex.join(tokens)
 
 
+_SCOPE_LABELS = {"user": "使用者預設 / user", "project": "專案共用 / project", "local": "專案本機 / local"}
+
+
+def _print_selection_status(scope, identity, effective, effective_scope, root):
+    print(f"專案 / Project  {root}")
+    if effective is None:
+        print("此專案未套用任何模式。 / No mode applies to this project.")
+        print("檢查設定與專案登錄狀態 / Check settings and project registration")
+        print(setup_command("verify", "--scope", scope, "--project", str(root), "--diagnose"))
+        return
+    if effective != identity or effective_scope != scope:
+        source = _SCOPE_LABELS.get(effective_scope, "來源未確認 / unknown scope")
+        print("本次設定未套用。 / The saved setting does not apply here.")
+        print(f"目前模式 / Effective mode  {effective['mode']} ({source})")
+        print("檢查專案登錄與設定優先順序 / Check project registration and precedence (local > project > user)")
+    else:
+        print("此專案已套用上述設定。 / This project uses the saved setting.")
+    if effective_scope not in SCOPES:
+        print("設定來源不明，請檢查專案設定。 / Unknown scope. Check project settings.")
+        return
+    shell = "PowerShell" if os.name == "nt" else "POSIX shell"
+    print("\n尚未確認 Hook 信任狀態與實際執行。 / Hook trust and execution are unverified.")
+    print(f"1. 檢查模式與 Hook 設定 / Verify mode and hook settings ({shell})")
+    print(setup_command("verify", "--scope", effective_scope, "--project", str(root), "--diagnose"))
+    print("\n2. 在 Codex 新對話開啟 /hooks，確認來源後再信任 ai-guardrail-loader。")
+    print("   Open /hooks in a new Codex thread. Review ai-guardrail-loader before trusting it.")
+
+
 def print_setup_next_steps(scope: str = "user", project: Optional[Path] = None,
-                           no_managed_mode: bool = False, diagnosed: bool = False) -> None:
+                           no_managed_mode: bool = False, diagnosed: bool = False,
+                           selection: Optional[Mapping[str, Any]] = None) -> None:
     """提示失敗不得改變已完成操作的結果，也不得把宿主信任當成本機可驗證狀態。"""
-    print("COMMAND SHELL: " + ("PowerShell" if os.name == "nt" else "POSIX shell"))
+    if selection is None:
+        print("COMMAND SHELL: " + ("PowerShell" if os.name == "nt" else "POSIX shell"))
+    else:
+        selected = selection["identity"]
+        print(f"已儲存 / Saved  {selected['mode']} {selected['ref']} ({_SCOPE_LABELS[scope]})")
     try:
         store = RuntimeStore(codex_home())
         project = project or Path.cwd()
@@ -1970,6 +2003,9 @@ def print_setup_next_steps(scope: str = "user", project: Optional[Path] = None,
                     continue
                 effective_scope = candidate
                 break
+        if selection is not None:
+            _print_selection_status(scope, selected, effective, effective_scope, root)
+            return
         print("EFFECTIVE: mode=%s, scope=%s, project=%s" %
               (effective["mode"] if effective else "disabled", effective_scope, root))
         if no_managed_mode:
@@ -1993,9 +2029,20 @@ def print_setup_next_steps(scope: str = "user", project: Optional[Path] = None,
         print("NEXT: open a new Codex thread; review and trust ai-guardrail-loader via /hooks in the target client")
         print("UNVERIFIED: host hook trust and actual execution; installation/configuration alone do not prove activation")
     except (ManagerError, OSError, ValueError) as error:
+        if selection is not None:
+            code = error.code if isinstance(error, ManagerError) else "I/O 或資料格式錯誤 / I/O or invalid data"
+            print(f"無法確認目前模式 / Could not determine the effective mode ({code})")
+            print("請執行診斷 / Run verify --diagnose")
+            return
         print("WARNING: setup status could not be determined (%s); completed operation is unchanged" %
               (error.code if isinstance(error, ManagerError) else "I/O or invalid data"))
         print("NEXT: inspect the selector/cache with verify --diagnose before assuming activation")
+    finally:
+        if selection is not None:
+            cache = "沿用快取 / Cache hit" if selection["cache_hit"] else "未使用快取 / Cache miss"
+            print(f"\n版本資訊 / Version details  ({cache})")
+            print(f"提交 / Commit  {selected['commit']}")
+            print(f"封包雜湊前 12 碼 / Archive SHA-256 prefix  {selected['archive_sha256'][:12]}")
 
 
 def print_verify_recovery(args: argparse.Namespace, error: ManagerError) -> None:
@@ -2132,10 +2179,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 if rollback_error is not None:
                     raise _error("E_ROLLBACK_FAILED", "selector transaction rollback failed") from rollback_error
                 raise
-            identity = prepared["identity"]
-            print("Selected Codex mode %s (%s), ref=%s, commit=%s, sha256=%s, cache_hit=%s" %
-                  (identity["mode"], args.scope, identity["ref"], identity["commit"], identity["archive_sha256"][:12], prepared["cache_hit"]))
-            print_setup_next_steps(args.scope, Path(args.project).resolve(strict=True))
+            # Windows 重新導向時可能使用無法表示繁中的系統字碼頁。
+            if os.name == "nt" and hasattr(sys.stdout, "reconfigure") and not sys.stdout.isatty():
+                sys.stdout.reconfigure(encoding="utf-8")
+            print_setup_next_steps(args.scope, Path(args.project).resolve(strict=True), selection=prepared)
             return 0
         if args.command == "remove":
             remove_selection(args)

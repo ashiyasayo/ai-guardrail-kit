@@ -38,6 +38,17 @@ with tempfile.TemporaryDirectory(prefix="guardrail hints '") as hint_dir:
                 m.print_setup_next_steps()
             assert 'configured mode=harness, scope=user' in output.getvalue()
             assert 'overridden or unregistered' in output.getvalue()
+            selected = {'identity': {'mode': 'harness', 'ref': 'v1.2.3', 'commit': 'b'*40,
+                                     'archive_sha256': 'a'*64}, 'cache_hit': False}
+            def selection_message():
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    m.print_setup_next_steps(selection=selected)
+                return output.getvalue()
+            message = selection_message()
+            assert '已儲存' in message and '未套用任何模式' in message
+            assert 'Saved' in message and 'No mode applies' in message
+            assert '--diagnose' in message and 'cache_hit' not in message
             output = io.StringIO()
             with contextlib.redirect_stdout(output):
                 m.print_setup_next_steps(no_managed_mode=True)
@@ -56,6 +67,20 @@ with tempfile.TemporaryDirectory(prefix="guardrail hints '") as hint_dir:
                 with contextlib.redirect_stdout(output):
                     m.print_setup_next_steps(diagnosed=True)
                 assert 'EFFECTIVE: mode=harness, scope=user' in output.getvalue()
+                m.resolve_runtime = lambda event, store: (selected['identity'], None, Path.cwd())
+                message = selection_message()
+                assert message.count('harness') == 1 and '使用者預設' in message
+                assert '尚未確認' in message and '/hooks' in message and '未使用快取' in message
+                assert 'Hook trust and execution are unverified' in message and 'Cache miss' in message
+                assert 'This project uses the saved setting' in message and message.count('--diagnose') == 1
+                assert 'b'*40 in message and 'a'*12 in message and 'v1.2.3' in message
+                assert m.setup_command('verify','--scope','user','--project',str(Path.cwd()),'--diagnose') in message
+                selected['cache_hit'] = True
+                m.resolve_runtime = lambda event, store: ({'mode':'integrated-harness'}, None, Path.cwd())
+                message = selection_message()
+                assert '本次設定未套用' in message and 'integrated-harness' in message and '沿用快取' in message
+                assert 'Effective mode' in message and 'Cache hit' in message
+                m.resolve_runtime = lambda event, store: ({'mode': 'harness'}, None, Path.cwd())
                 assert '--diagnose' not in output.getvalue()
                 output = io.StringIO()
                 with contextlib.redirect_stdout(output):
