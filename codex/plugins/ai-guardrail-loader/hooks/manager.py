@@ -1738,13 +1738,13 @@ def uninstall_guardrail(confirm: bool, prune: bool) -> None:
     targets = _uninstall_selector_targets(store)
     display_targets = ["%s (%s)" % (path, scope) for path, scope in targets]
     if not confirm:
-        print("Would remove %d managed Codex selector(s):" % len(display_targets))
+        print("預覽將移除的模式設定 / Would remove %d managed Codex selector(s):" % len(display_targets))
         for target in display_targets:
             print("  " + target)
-        print("Would then remove the loader plugin, managed hooks, and ai-guardrail-kit marketplace.")
+        print("也會移除載入器、受管 Hook 與本套件的市集來源 / Would then remove the loader plugin, managed hooks, and ai-guardrail-kit marketplace.")
         if prune:
-            print("Would also prune unreferenced runtime cache entries.")
-        print("Re-run with --confirm to apply; personal orchestration policy is preserved.")
+            print("也會清理未引用的快取 / Would also prune unreferenced runtime cache entries.")
+        print("確認後加上 --confirm 再執行，個人政策會保留 / Re-run with --confirm to apply; personal orchestration policy is preserved.")
         return
 
     old_registry = snapshot_managed_file(store.selector_registry)
@@ -1800,9 +1800,9 @@ def uninstall_guardrail(confirm: bool, prune: bool) -> None:
         raise _error("E_HOOK_FAILED", "guardrail removed but marketplace removal failed: %s" % error) from error
     if prune:
         removed = prune_cache(store, 0, dry_run=False)
-        print("Pruned %d unreferenced Codex runtime cache entr%s" %
+        print("已清理未引用的快取 / Pruned %d unreferenced Codex runtime cache entr%s" %
               (len(removed), "y" if len(removed) == 1 else "ies"))
-    print("Removed Codex guardrail selectors, loader, and marketplace; personal policy was preserved.")
+    print("已移除模式設定、載入器及市集來源，保留個人政策 / Removed Codex guardrail selectors, loader, and marketplace; personal policy was preserved.")
 
 
 def _verified_cache_candidate(store: RuntimeStore, candidate: Path) -> Optional[Dict[str, Any]]:
@@ -1937,10 +1937,10 @@ def diagnose_selection(args: argparse.Namespace) -> None:
         expected_matcher = ("apply_patch" if slot == "pretool.pii" else "^(Bash|exec_command|apply_patch)$") if event == "PreToolUse" else (None if event == "UserPromptSubmit" else "startup|resume|clear|compact")
         if matcher != expected_matcher:
             raise _error("E_HOOK_WIRING", "outdated matcher; reinstall loader and review /hooks: " + slot)
-    print("PASS: cache, effective selector, loader files and hook wiring")
-    print("UNVERIFIED: host hooks feature, managed-only policy and exact-definition trust; review /hooks in the target client")
-    print("UNVERIFIED: actual host invocation and sandbox permissions; run the opt-in Codex integration test")
-    print("Plan drafts: .codex/guardrail/plan/decomposition.md; installation and protected .codex settings require a human terminal or platform approval")
+    print("已檢查快取、有效模式、載入器與 Hook 接線 / PASS: cache, effective selector, loader files and hook wiring")
+    print("尚未確認宿主政策與信任狀態，請檢查 /hooks / UNVERIFIED: host hooks feature, managed-only policy and exact-definition trust; review /hooks in the target client")
+    print("尚未確認 Hook 實際執行與沙箱權限 / UNVERIFIED: actual host invocation and sandbox permissions; run the opt-in Codex integration test")
+    print("計畫草稿位置如下，安裝及受保護設定須由人類終端機或平台授權 / Plan drafts: .codex/guardrail/plan/decomposition.md; installation and protected .codex settings require a human terminal or platform approval")
 
 
 def setup_command(*arguments: str) -> str:
@@ -1983,7 +1983,7 @@ def print_setup_next_steps(scope: str = "user", project: Optional[Path] = None,
                            selection: Optional[Mapping[str, Any]] = None) -> None:
     """提示失敗不得改變已完成操作的結果，也不得把宿主信任當成本機可驗證狀態。"""
     if selection is None:
-        print("COMMAND SHELL: " + ("PowerShell" if os.name == "nt" else "POSIX shell"))
+        print("指令環境 / COMMAND SHELL: " + ("PowerShell" if os.name == "nt" else "POSIX shell"))
     else:
         selected = selection["identity"]
         print(f"已儲存 / Saved  {selected['mode']} {selected['ref']} ({_SCOPE_LABELS[scope]})")
@@ -2006,37 +2006,37 @@ def print_setup_next_steps(scope: str = "user", project: Optional[Path] = None,
         if selection is not None:
             _print_selection_status(scope, selected, effective, effective_scope, root)
             return
-        print("EFFECTIVE: mode=%s, scope=%s, project=%s" %
+        print("目前套用 / EFFECTIVE: mode=%s, scope=%s, project=%s" %
               (effective["mode"] if effective else "disabled", effective_scope, root))
         if no_managed_mode:
-            print("PASS: no selector remains in requested scope=%s; other scopes are reported above" % scope)
+            print("指定範圍已無設定，其他範圍見上方 / PASS: no selector remains in requested scope=%s; other scopes are reported above" % scope)
             return
         if not (path.exists() or path.is_symlink()):
-            print("STATUS: no %s default mode configured; installing the loader alone does not activate a mode" % scope)
-            print("NEXT: choose a mode; obtain the published 40-hex commit from the official GitHub Release runtime metadata:")
+            print("此範圍尚未設定預設模式，安裝載入器不會自動啟用模式 / STATUS: no %s default mode configured; installing the loader alone does not activate a mode" % scope)
+            print("請從正式發布頁取得完整的 40 碼提交識別碼 / NEXT: choose a mode; obtain the published 40-hex commit from the official GitHub Release runtime metadata:")
             print("https://github.com/ashiyasayo/ai-guardrail-kit/releases")
-            print("TEMPLATE: replace <40-hex-commit> before running (integrated-harness is an example mode):")
+            print("範例指令，請先替換提交識別碼 / TEMPLATE: replace <40-hex-commit> before running (integrated-harness is an example mode):")
             print(setup_command("select", "integrated-harness", "--scope", scope,
                                 "--project", str(project), "--ref", "<40-hex-commit>"))
         else:
             identity, _ = _selector_identity(store, path, scope)
-            print("STATUS: configured mode=%s, scope=%s (local > project > user > disabled)" % (identity["mode"], scope))
+            print("已儲存的設定與優先順序 / STATUS: configured mode=%s, scope=%s (local > project > user > disabled)" % (identity["mode"], scope))
             if effective != identity or effective_scope != scope:
-                print("NOTICE: requested selector is overridden or unregistered; inspect the effective scope above")
+                print("設定被覆蓋或尚未登錄，請確認上方的實際模式 / NOTICE: requested selector is overridden or unregistered; inspect the effective scope above")
             if not diagnosed and effective is not None:
-                print("NEXT: check the effective selector and loader wiring:")
+                print("請檢查有效模式與 Hook 接線 / NEXT: check the effective selector and loader wiring:")
                 print(setup_command("verify", "--scope", effective_scope, "--project", str(root), "--diagnose"))
-        print("NEXT: open a new Codex thread; review and trust ai-guardrail-loader via /hooks in the target client")
-        print("UNVERIFIED: host hook trust and actual execution; installation/configuration alone do not prove activation")
+        print("在 Codex 新對話開啟 /hooks，確認來源後再信任載入器 / NEXT: open a new Codex thread; review and trust ai-guardrail-loader via /hooks in the target client")
+        print("尚未確認宿主信任與實際執行 / UNVERIFIED: host hook trust and actual execution; installation/configuration alone do not prove activation")
     except (ManagerError, OSError, ValueError) as error:
         if selection is not None:
             code = error.code if isinstance(error, ManagerError) else "I/O 或資料格式錯誤 / I/O or invalid data"
             print(f"無法確認目前模式 / Could not determine the effective mode ({code})")
             print("請執行診斷 / Run verify --diagnose")
             return
-        print("WARNING: setup status could not be determined (%s); completed operation is unchanged" %
+        print("無法判定設定狀態，已完成的操作不受影響 / WARNING: setup status could not be determined (%s); completed operation is unchanged" %
               (error.code if isinstance(error, ManagerError) else "I/O or invalid data"))
-        print("NEXT: inspect the selector/cache with verify --diagnose before assuming activation")
+        print("請先診斷設定與快取 / NEXT: inspect the selector/cache with verify --diagnose before assuming activation")
     finally:
         if selection is not None:
             cache = "沿用快取 / Cache hit" if selection["cache_hit"] else "未使用快取 / Cache miss"
@@ -2047,21 +2047,21 @@ def print_setup_next_steps(scope: str = "user", project: Optional[Path] = None,
 
 def print_verify_recovery(args: argparse.Namespace, error: ManagerError) -> None:
     """錯誤保留原結束碼；修復提示不執行安裝或覆寫設定。"""
-    print("COMMAND SHELL: " + ("PowerShell" if os.name == "nt" else "POSIX shell"), file=sys.stderr)
+    print("指令環境 / COMMAND SHELL: " + ("PowerShell" if os.name == "nt" else "POSIX shell"), file=sys.stderr)
     if error.code in ("E_LOADER_MISSING", "E_HOOK_WIRING"):
-        print("NEXT: find ai-guardrail-loader in the installed plugin list, then run its bootstrap and review /hooks:", file=sys.stderr)
+        print("載入器缺失或 Hook 接線異常。請檢查外掛清單、重新安裝載入器並檢查 /hooks / NEXT: find ai-guardrail-loader in the installed plugin list, then run its bootstrap and review /hooks:", file=sys.stderr)
         print("codex plugin list --json", file=sys.stderr)
-        print("TEMPLATE: <plugin-directory>/hooks/install-codex-guardrail-loader --plugin-root <plugin-directory>", file=sys.stderr)
+        print("安裝範本，請替換外掛目錄 / TEMPLATE: <plugin-directory>/hooks/install-codex-guardrail-loader --plugin-root <plugin-directory>", file=sys.stderr)
     elif error.code == "E_SELECTOR_INACTIVE":
-        print("NEXT: inspect local > project > user precedence; verify the intended effective scope before changing selectors", file=sys.stderr)
+        print("設定未生效。請先確認登錄狀態及設定優先順序 / NEXT: inspect local > project > user precedence; verify the intended effective scope before changing selectors", file=sys.stderr)
     elif error.code == "E_RUNTIME_MISSING" and not args.no_managed_mode:
-        print("NEXT: select the intended mode using a published commit from https://github.com/ashiyasayo/ai-guardrail-kit/releases", file=sys.stderr)
-        print("TEMPLATE: replace <40-hex-commit>; integrated-harness is an example mode:", file=sys.stderr)
+        print("缺少執行檔案。請從正式發布頁選擇版本 / NEXT: select the intended mode using a published commit from https://github.com/ashiyasayo/ai-guardrail-kit/releases", file=sys.stderr)
+        print("範例指令，請先替換提交識別碼 / TEMPLATE: replace <40-hex-commit>; integrated-harness is an example mode:", file=sys.stderr)
         print(setup_command("select", "integrated-harness", "--scope", args.scope,
                             "--project", str(Path(args.project).absolute()), "--ref", "<40-hex-commit>"), file=sys.stderr)
     else:
-        print("NEXT: inspect the reported selector/cache error; preserve existing settings before reselecting a published runtime", file=sys.stderr)
-    print("NEXT: after repair, retry:", file=sys.stderr)
+        print("請保留現有設定，檢查模式與快取錯誤後再選擇版本 / NEXT: inspect the reported selector/cache error; preserve existing settings before reselecting a published runtime", file=sys.stderr)
+    print("修復後請重試 / NEXT: after repair, retry:", file=sys.stderr)
     print(setup_command("verify", "--scope", args.scope, "--project", str(Path(args.project).absolute()),
                         *( ["--no-managed-mode"] if args.no_managed_mode else ["--diagnose"] )), file=sys.stderr)
 
@@ -2126,6 +2126,11 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parser().parse_args(argv)
+    # Windows 重新導向時可能使用無法表示繁中的字碼頁。Hook 使用原始 JSON 位元組。
+    if os.name == "nt" and args.command != "dispatch":
+        for stream in (sys.stdout, sys.stderr):
+            if hasattr(stream, "reconfigure") and not stream.isatty():
+                stream.reconfigure(encoding="utf-8")
     try:
         if args.command == "select":
             prepared = prepare_selection(args)
@@ -2179,14 +2184,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 if rollback_error is not None:
                     raise _error("E_ROLLBACK_FAILED", "selector transaction rollback failed") from rollback_error
                 raise
-            # Windows 重新導向時可能使用無法表示繁中的系統字碼頁。
-            if os.name == "nt" and hasattr(sys.stdout, "reconfigure") and not sys.stdout.isatty():
-                sys.stdout.reconfigure(encoding="utf-8")
             print_setup_next_steps(args.scope, Path(args.project).resolve(strict=True), selection=prepared)
             return 0
         if args.command == "remove":
             remove_selection(args)
-            print("Removed Codex selector (%s)" % args.scope)
+            print("已移除指定範圍的模式設定 / Removed Codex selector (%s)" % args.scope)
             return 0
         if args.command == "verify":
             if args.diagnose:
@@ -2195,7 +2197,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 diagnose_selection(args)
             else:
                 verify_selection(args)
-                print("Verified Codex selector/cache only (%s); hook trust and host execution are not checked" % args.scope)
+                print("僅驗證模式與快取，未驗證宿主信任或執行 / Verified Codex selector/cache only (%s); hook trust and host execution are not checked" % args.scope)
             print_setup_next_steps(args.scope, Path(args.project).resolve(strict=True), args.no_managed_mode, args.diagnose)
             return 0
         if args.command == "approve":
@@ -2220,7 +2222,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             repo = Path(args.repo).resolve(strict=True) if args.repo else None
             plugin_root = Path(args.plugin_root).resolve(strict=True) if args.plugin_root else None
             install_loader(repo, plugin_root, update=args.update, remove=args.remove)
-            print("Installed Codex guardrail loader" if not args.remove else "Removed Codex guardrail loader")
+            print("已安裝載入器 / Installed Codex guardrail loader" if not args.remove
+                  else "已移除載入器 / Removed Codex guardrail loader")
             if not args.remove:
                 print_setup_next_steps()
             return 0
@@ -2231,7 +2234,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             if args.codex_home:
                 os.environ["CODEX_HOME"] = args.codex_home
             removed = prune_cache(RuntimeStore(codex_home()), args.max_age, dry_run=not args.apply)
-            action = "Would prune" if not args.apply else "Pruned"
+            action = "預覽，尚未清理 / Would prune" if not args.apply else "已清理 / Pruned"
             print("%s %d Codex runtime cache entr%s" % (action, len(removed), "y" if len(removed) == 1 else "ies"))
             for digest in removed:
                 print("  " + digest)
@@ -2254,7 +2257,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                            summary="Codex plugin operation failed")
             plugin_root = _discover_codex_plugin_root(plugin_id)
             install_loader(None, plugin_root, update=True)
-            print(f"Refreshed {plugin_id} to ref {args.ref}")
+            print(f"已更新外掛版本 / Refreshed {plugin_id} to ref {args.ref}")
             return 0
         if args.command == "bootstrap":
             plugin_id = f"{args.plugin}@{args.marketplace}"
@@ -2269,7 +2272,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             else:
                 plugin_root = _discover_codex_plugin_root(plugin_id)
             install_loader(None, plugin_root, update=True)
-            print(f"Bootstrapped {plugin_id} from {plugin_root}")
+            print(f"已完成載入器初始設定 / Bootstrapped {plugin_id} from {plugin_root}")
             print_setup_next_steps()
             return 0
     except ManagerError as error:
@@ -2278,7 +2281,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print_verify_recovery(args, error)
         return 1
     except (OSError, ValueError) as error:
-        print("E_SCOPE_UNSAFE: managed operation failed", file=sys.stderr)
+        print("E_SCOPE_UNSAFE: 受管操作失敗，請檢查目錄權限及設定格式 / managed operation failed", file=sys.stderr)
         return 1
     return 2
 

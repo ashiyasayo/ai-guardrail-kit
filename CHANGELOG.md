@@ -10,6 +10,7 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
+- Codex 安裝、驗證、移除、核准與快取管理的主要提示改為中英雙語，驗證失敗時提供對應的檢查步驟。
 - Codex `select` 成功訊息改用繁體中文與英文，分開顯示已儲存的設定、專案套用狀態與 Hook 驗證步驟。版本雜湊與快取資訊移至末尾。
 
 ## [0.22.1] - 2026-12-24

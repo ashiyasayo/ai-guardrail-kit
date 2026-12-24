@@ -177,10 +177,10 @@ def main():
         # JSON 跳脫控制字元，避免待審命令操控終端機顯示。
         print(json.dumps(context, ensure_ascii=True, indent=2))
         grant(event, project, args.mode, args.confirm if args.confirm is not None else digest)
-        print("Approved for one matching operation within 10 minutes: " + digest)
+        print("已核准，10 分鐘內限相同操作使用一次 / Approved for one matching operation within 10 minutes: " + digest)
         return 0
     except (OSError, ValueError):
-        print("Approval failed: context changed, path unsafe or store unavailable", file=sys.stderr)
+        print("核准失敗，請檢查計畫、路徑與核准庫權限 / Approval failed: context changed, path unsafe or store unavailable", file=sys.stderr)
         return 1
 
 

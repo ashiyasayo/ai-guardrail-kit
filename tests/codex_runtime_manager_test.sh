@@ -21,6 +21,7 @@ with tempfile.TemporaryDirectory(prefix="guardrail hints '") as hint_dir:
             m.print_setup_next_steps()
         message = output.getvalue()
         assert 'no user default mode configured' in message
+        assert '尚未設定' in message and '尚未確認' in message
         assert 'replace <40-hex-commit>' in message
         assert '--scope' in message and 'user' in message
         assert '/hooks' in message and 'UNVERIFIED' in message
@@ -95,6 +96,13 @@ with tempfile.TemporaryDirectory(prefix="guardrail hints '") as hint_dir:
             assert 'precedence' in error_output.getvalue()
             assert '--diagnose' in error_output.getvalue()
             assert 'COMMAND SHELL:' in error_output.getvalue()
+            assert '優先順序' in error_output.getvalue()
+            for code, hint in [('E_LOADER_MISSING','安裝'),('E_HOOK_WIRING','接線'),
+                               ('E_RUNTIME_MISSING','發布'),('E_CACHE_CORRUPT','快取')]:
+                error_output = io.StringIO()
+                with contextlib.redirect_stderr(error_output):
+                    m.print_verify_recovery(m.parser().parse_args(['verify','--scope','user']),m._error(code,'test'))
+                assert hint in error_output.getvalue() and '--diagnose' in error_output.getvalue()
         finally:
             m._selector_identity = original_identity
             m.resolve_runtime = original_resolve
