@@ -8,6 +8,12 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Claude `integrated-harness`（plugin `0.11.0`）政策檔新增 `## 受信任外掛流程 Allowlist`，預設關閉。
+  人類列入 `claude-security:scan` 後，只放行 Claude Security 完整掃描的固定命令，仍須通過計畫、
+  允許修改範圍與 `strict` 人工核准。既有政策檔不受影響。尚未在護欄下實機跑完一次掃描。
+
 ### Fixed
 
 - Codex harness 與 integrated-harness 的 PowerShell 唯讀判定支援檔案類型、檔名篩選、文字搜尋選項與依指令查詢別名，維持專案路徑限制。

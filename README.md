@@ -701,6 +701,9 @@ Antigravity `decomposition-gate` 則對應 `.antigravity/guardrail/plan/decompos
 `## 計畫前可用唯讀 MCP 工具 Allowlist` 可讓人類逐項指定的唯讀 MCP 工具（完整
 `mcp__<server>__<tool>` 名稱，例如 `mcp__codebase-memory-mcp__search_graph`）在拆解前呼叫，
 範本預設為空、不支援萬用字元，同樣不構成授權。
+`## 受信任外掛流程 Allowlist` 可由人類開啟 `claude-security:scan`，讓 Claude Security 完整掃描的
+固定命令通過 `.claude` 路徑與 strict allowlist 檢查；預設關閉，計畫、範圍與核准照舊，設定步驟見
+[`CLI_REFERENCE.md`](CLI_REFERENCE.md)。
 `允許修改範圍` 段落遇到任何 Markdown 標題（含 `### ` 子標題）即結束，子標題之後的項目不計入範圍。
 `允許修改範圍` 的反引號路徑後可加同行說明，例如
 ``- `src/app.py` — 主程式``。

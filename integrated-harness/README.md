@@ -101,6 +101,11 @@
 代理派工與工作流程仍受計畫、核准與 strict allowlist 管制，因此 strict 模式下要完整執行
 這類技能，仍需另行撰寫計畫並取得核准。
 
+`## 受信任外掛流程 Allowlist` 預設關閉。人類列入 `claude-security:scan` 後，閘門會放行 Claude
+Security 完整掃描的固定命令，逐一檢查腳本位置、參數與報告目錄；計畫、允許修改範圍與 `strict`
+人工核准照舊。腳本啟動後的行為不受閘門檢查，只在信任已安裝的外掛版本時開啟。命令清單與
+步驟見專案根目錄的 `CLI_REFERENCE.md`。
+
 人類在 allowlist 加入 `git add`／`git commit` 後，strict 模式另套用 git 專屬規則，
 且仍須通過拆解與 60 分鐘人工核准：
 
