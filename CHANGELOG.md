@@ -8,6 +8,8 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-24
+
 ### Added
 
 - Claude `integrated-harness`（plugin `0.11.0`）政策檔新增 `## 受信任外掛流程 Allowlist`，預設關閉。
