@@ -8,6 +8,12 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [0.22.1] - 2026-12-24
+
+### Fixed
+
+- 修正 Codex harness 與 integrated-harness 誤攔截 PowerShell `Select-String`（含 `sls`）搭配 `-SimpleMatch` 搜尋引號內的括號、`C++`、`*` 或 `?` 等文字的問題。
+
 ## [0.22.0] - 2026-12-24
 
 ### Added

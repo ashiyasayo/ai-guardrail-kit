@@ -447,8 +447,13 @@ with tempfile.TemporaryDirectory() as td:
             "Select-String -Quiet -Pattern word -LiteralPath README.md -SimpleMatch",
             "sls -List -CaseSensitive word README.md", "Get-Alias -Name ls",
             "Select-String -List -Quiet -Path README.md -Pattern word",
+            "sls -SimpleMatch 'C++' README.md", "sls -simplematch -Pattern 'a*b?' -Path README.md",
         ):
             assert run(gate, event(project, "Bash", {"command": command, "shell": "pwsh"})) is None, command
+    for literal in ("Admission", "招生", ".", "[", "]", "(", "System)", "(System)", "{}", "#", "@", "="):
+        for quote in ("'", '"'):
+            command = f"Select-String -LiteralPath README.md -Pattern {quote}{literal}{quote} -SimpleMatch -List"
+            assert run(ip, event(project, "Bash", {"command": command, "shell": "pwsh"})) is None, command
     for command in ("cat .env", "gc ../secret", "Get-Content .ssh/id_rsa", "ls -Force",
                     "Get-Content Env:PATH", "Get-ChildItem -Recurse", "sls a ../outside",
                     "Write-Output $(whoami)", "pwd; whoami", "cat README.md > out",
@@ -571,6 +576,17 @@ with tempfile.TemporaryDirectory() as td:
         ("ls -Filter *.md -Filter *.txt", "INVALID_PARAMETER_VALUE"), ("Test-Path . -PathType Other", "INVALID_PARAMETER_VALUE"),
         ("Get-Alias -Definition *", "INVALID_PARAMETER_VALUE"), ("Get-Alias -Name", "INVALID_PARAMETER_VALUE"),
         ("sls -Quiet word .env", "SENSITIVE_PATH"), ("sls word ../private", "PATH_OUTSIDE_PROJECT"),
+        ("sls -SimpleMatch '[' .env", "SENSITIVE_PATH"),
+        ("sls -SimpleMatch '[' ../private", "PATH_OUTSIDE_PROJECT"),
+        ("sls -SimpleMatch '[' '*.md'", "INVALID_PARAMETER_VALUE"),
+        ("sls -SimpleMatch word 'file[1]'", "INVALID_PARAMETER_VALUE"),
+        ("sls -Pattern '[' README.md", "INVALID_PARAMETER_VALUE"),
+        ("sls -SimpleMatch (word) README.md", "INVALID_PARAMETER_VALUE"),
+        ('sls -SimpleMatch "$(pwd)" README.md', "INVALID_PARAMETER_VALUE"),
+        ('sls -SimpleMatch "$HOME" README.md', "INVALID_PARAMETER_VALUE"),
+        ("sls -SimpleMatch '[' README.md; pwd", "COMPOUND_COMMAND"),
+        ("sls -SimpleMatch '[' README.md > out", "REDIRECTION_NOT_ALLOWED"),
+        ("sls -SimpleMatch '[' README.md | Out-String", "PIPELINE_NOT_ALLOWED"),
         ("sls -Quiet word README.md -OutVariable x", "PARAMETER_NOT_ALLOWED"),
         ("Remove-Item private", "COMMAND_NOT_ALLOWLISTED"), ("Set-Content private text", "COMMAND_NOT_ALLOWLISTED"),
     ):

@@ -70,16 +70,19 @@ sys.stdout.buffer.write(r.stdout);sys.exit(r.returncode)
     expected={}
     if os.name=='nt':
         probe=project/'README.md'
-        probe.write_text('guardrail-read-probe\n',encoding='utf-8')
+        probe.write_text('guardrail-read-probe\n[bracket-probe\nSystem) suffix-probe\n',encoding='utf-8')
         reads=[name+' '+quote(str(probe))+' -TotalCount 1' for name in ('cat','Get-Content')]
         reads.extend([
             'Test-Path -LiteralPath '+quote(str(probe))+' -PathType Leaf',
             'Get-ChildItem -LiteralPath '+quote(str(project))+" -Name -File -Filter '*.md'",
             'Select-String -LiteralPath '+quote(str(probe))+' -SimpleMatch -Pattern guardrail -Quiet',
             'Get-Alias -Definition Get-ChildItem',
+            'Select-String -LiteralPath '+quote(str(probe))+" -Pattern '[' -SimpleMatch -List",
+            'sls -SimpleMatch -LiteralPath '+quote(str(probe))+' -Pattern "System)" -List',
         ])
         expected={f'call_{i}':value for i,value in enumerate(
-            ['guardrail-read-probe','guardrail-read-probe','True','README.md','True','Get-ChildItem'],6)}
+            ['guardrail-read-probe','guardrail-read-probe','True','README.md','True','Get-ChildItem',
+             'bracket-probe','suffix-probe'],6)}
     class ResponsesFixture(BaseHTTPRequestHandler):
         calls=0
         read_results=set()
