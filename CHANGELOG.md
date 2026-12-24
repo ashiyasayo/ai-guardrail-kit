@@ -8,6 +8,10 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Codex harness 與 integrated-harness 的 PowerShell 唯讀判定支援檔案類型、檔名篩選、文字搜尋選項與依指令查詢別名，維持專案路徑限制。
+
 ## [0.21.0] - 2026-12-23
 
 ### Changed

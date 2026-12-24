@@ -440,6 +440,13 @@ with tempfile.TemporaryDirectory() as td:
             "type README.md", "gc README.md", "Test-Path README.md", "Get-Alias ls",
             "Write-Output 'safe message'", "git --version", "sls word README.md",
             "Select-String -Path README.md -Pattern word", "Get-Content skills/example/SKILL.md",
+            "Test-Path -LiteralPath README.md -PathType Leaf", "Test-Path -PathType Container .",
+            "Test-Path . -pathtype ANY", "Get-ChildItem -File", "Get-ChildItem -Filter README.md",
+            "Get-ChildItem -Filter README.md -File", "ls -File -Name -Filter '*.md' -LiteralPath .",
+            "gci -Directory -Filter src", "dir -Filter test?.py -File", "Get-Alias -Definition Get-ChildItem",
+            "Select-String -Quiet -Pattern word -LiteralPath README.md -SimpleMatch",
+            "sls -List -CaseSensitive word README.md", "Get-Alias -Name ls",
+            "Select-String -List -Quiet -Path README.md -Pattern word",
         ):
             assert run(gate, event(project, "Bash", {"command": command, "shell": "pwsh"})) is None, command
     for command in ("cat .env", "gc ../secret", "Get-Content .ssh/id_rsa", "ls -Force",
